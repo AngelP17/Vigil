@@ -1,0 +1,4 @@
+id,machine_id,opened_at,closed_at,ticket_type,status,description
+"e003a754-7b02-403d-9c67-6ca841be84fb","north-line1","2026-03-18T18:56:47.338132+00:00","","cooling_fan","open","Historical fan degradation reported on north-line1; intermittent airflow loss under peak load."
+"ee2fe863-657f-4d74-9120-882319e1e662","central-line2","2026-03-18T18:56:47.338132+00:00","","cooling_fan","open","Historical fan degradation reported on central-line2; intermittent airflow loss under peak load."
+"0d4e14a2-ffad-444c-ba4b-e4fa0c34535e","south-line3","2026-03-18T18:56:47.338132+00:00","","cooling_fan","open","Historical fan degradation reported on south-line3; intermittent airflow loss under peak load."
