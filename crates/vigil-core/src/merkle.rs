@@ -43,6 +43,17 @@ pub fn verify_chain(sensor_id: &str, store: &ForgeStore) -> Result<(usize, Strin
     }
 }
 
+/// Merkle root over every sensor's latest chain hash. Two nodes with identical
+/// telemetry report the same root; any new or changed record changes it.
+pub fn store_root(store: &ForgeStore) -> Result<String, StorageError> {
+    let leaves: Vec<String> = store
+        .sensor_heads()?
+        .into_iter()
+        .map(|(sensor, head)| format!("{sensor}:{head}"))
+        .collect();
+    Ok(compute_merkle_root(&leaves))
+}
+
 pub fn compute_merkle_root(leaves: &[String]) -> String {
     if leaves.is_empty() {
         return hash_leaf("empty");
@@ -94,6 +105,18 @@ mod tests {
     use super::*;
     use crate::store::ForgeStore;
     use tempfile::tempdir;
+
+    #[test]
+    fn store_root_changes_when_telemetry_changes() -> anyhow::Result<()> {
+        let dir = tempdir()?;
+        let store = ForgeStore::new(dir.path())?;
+        store.put("a", 1.0, 1)?;
+        let before = store_root(&store)?;
+        assert_eq!(before, store_root(&store)?);
+        store.put("a", 2.0, 2)?;
+        assert_ne!(before, store_root(&store)?);
+        Ok(())
+    }
 
     #[test]
     fn test_verify_chain() -> anyhow::Result<()> {

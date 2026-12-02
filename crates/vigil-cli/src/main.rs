@@ -10,6 +10,7 @@ use vigil_core::{init_sqlite_pool, run_incident_pipeline};
 use vigil_sync::car::CarExporter;
 
 mod bulk_ops;
+mod proof;
 
 #[derive(Parser)]
 #[command(name = "vigil")]
@@ -58,6 +59,12 @@ enum Commands {
     Daemon {
         #[arg(long, default_value_t = 8080)]
         port: u16,
+        /// Base URL of another Vigil node to announce to, e.g. http://10.0.0.5:8080 (repeatable)
+        #[arg(long = "peer")]
+        peers: Vec<String>,
+        /// Seconds between mesh announcements to peers
+        #[arg(long, default_value_t = 10)]
+        announce_interval_secs: u64,
     },
     /// Generate simulated historical data
     Generate {
@@ -75,6 +82,11 @@ enum Commands {
     },
     /// Seed demo data into Sled, SQLite, and exported sample files
     SeedDemo,
+    /// Run every core claim end to end in a temporary workspace and write a PASS/FAIL report
+    Proof {
+        #[arg(long, default_value = "artifacts/latest")]
+        out: String,
+    },
     /// Run the incident pipeline against current telemetry and context
     Detect,
     /// Create an operator account (bcrypt password; stored in SQLite)
@@ -99,8 +111,17 @@ async fn main() -> Result<()> {
         .clone()
         .unwrap_or_else(|| format!("{}/vigil.db", cli.db_path));
 
+    if let Commands::Proof { out } = &cli.command {
+        let passed = proof::run(out).await?;
+        std::process::exit(if passed { 0 } else { 1 });
+    }
+
     match cli.command {
-        Commands::Daemon { port } => {
+        Commands::Daemon {
+            port,
+            peers,
+            announce_interval_secs,
+        } => {
             let store = Arc::new(Mutex::new(ForgeStore::new(&cli.db_path)?));
             let db = init_sqlite_pool(&incident_db).await?;
             {
@@ -135,8 +156,19 @@ async fn main() -> Result<()> {
                 require_auth,
                 enforce_tenant_scope,
                 gossip,
+                mesh_token: std::env::var("VIGIL_MESH_TOKEN")
+                    .ok()
+                    .filter(|t| !t.is_empty()),
                 slack_webhook: std::sync::Arc::new(tokio::sync::RwLock::new(slack_initial)),
             });
+            if !peers.is_empty() {
+                info!("Announcing to {} mesh peer(s)", peers.len());
+                vigil_web::spawn_mesh_announcer(
+                    state.clone(),
+                    peers,
+                    std::time::Duration::from_secs(announce_interval_secs.max(1)),
+                );
+            }
             let app = vigil_web::create_router(state);
             let addr = format!("0.0.0.0:{}", port);
             info!("Daemon starting on http://{}", addr);
@@ -146,8 +178,8 @@ async fn main() -> Result<()> {
         cmd => {
             let store = ForgeStore::new(&cli.db_path)?;
             match cmd {
-                Commands::Daemon { .. } => {
-                    unreachable!("daemon handled in outer match")
+                Commands::Daemon { .. } | Commands::Proof { .. } => {
+                    unreachable!("handled before the store is opened")
                 }
                 Commands::Write { sensor, value } => {
                     let ts = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos() as u64;

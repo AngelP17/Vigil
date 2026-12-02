@@ -1,0 +1,37 @@
+# Claims and evidence
+
+Every claim Vigil makes publicly (README, portfolio) is listed here with the code, test or command that backs it. Status is one of **proven** (an automated test or the proof command checks it), **inspected** (true by reading the code, no automated check yet) or **not claimed** (a known gap, stated so nobody assumes it).
+
+Run everything marked proven with:
+
+```bash
+cargo test --workspace
+cargo run -p vigil-cli -- proof
+```
+
+| Claim | Evidence | Status |
+|---|---|---|
+| Detects `temp_spike`, `vibration_anomaly` and `multi_machine_cascade` | `crates/vigil-core/src/rules.rs`; `crates/vigil-core/tests/test_rules.rs`; proof check `detection` | proven |
+| Ingests machine logs, maintenance tickets and operator notes | `crates/vigil-core/src/simulation.rs` (`seed_demo_environment`); proof check `detection` | proven |
+| Demo data includes nulls, duplicates, delayed and out-of-order readings, and conflicting notes | `crates/vigil-core/src/simulation.rs` lines with `Value::Null`, `duplicate_marker`, `delay_seconds`, "out of order", "may conflict" | inspected |
+| Invalid events are rejected and counted | `IncidentPipelineSummary.invalid_events`; proof check `detection` reports the count | proven |
+| Five operator actions: acknowledge, assign maintenance, reroute, override, resolve | `crates/vigil-core/src/actions.rs`; `tests/test_actions.rs` covers `resolve` only | partly proven ([issue](https://github.com/AngelP17/Vigil/issues?q=label%3A%22good+first+issue%22)) |
+| Every replay re-verifies every audit entry (detection timelines and copilot answers) | `crates/vigil-core/src/audit.rs` (`expected_root`, `get_replay`); `tests/test_replay.rs`; proof check `replay_verifies` | proven |
+| Editing stored evidence makes replay fail | `tests/test_replay.rs` (`edited_timeline_fails_replay_verification`, `removed_timeline_entry_fails_replay_verification`); `tests/test_copilot.rs` (`edited_copilot_answer_fails_replay_verification`); proof check `replay_detects_tampering` | proven |
+| An incident with no audit entries is never reported as verified | `tests/test_replay.rs` (`incident_without_audit_records_is_not_reported_as_verified`) | proven |
+| Telemetry is SHA3-256 hash-chained per sensor | `crates/vigil-core/src/types.rs` (`calculate_hash`); `merkle.rs` (`verify_chain`); proof check `telemetry_chains_verify` | proven |
+| Editing a stored telemetry value is detected | `store.rs` (`get` re-checks integrity); proof check `telemetry_detects_tampering` | proven |
+| Deleting the newest telemetry records is detected | not implemented: the chain verifies from whatever head is stored | not claimed ([issue](https://github.com/AngelP17/Vigil/issues?q=label%3A%22help+wanted%22)) |
+| Rewriting an audit entry and its stored root together is detected | not implemented: both live in the same SQLite file | not claimed |
+| Nodes discover each other over HTTP and report each other's telemetry root | `crates/vigil-web/src/lib.rs` (`receive_gossip`, `spawn_mesh_announcer`); `crates/vigil-web/tests/mesh.rs`; proof check `mesh_announcements` | proven |
+| Mesh rejects unauthenticated peers when a token is set, and fails closed when auth is required without one | `crates/vigil-web/tests/mesh.rs` (`wrong_mesh_token_is_rejected`, `auth_mode_without_mesh_token_fails_closed`) | proven |
+| Mesh replicates telemetry between nodes | not implemented: only roots are exchanged | not claimed |
+| Incident detail shows the detection followed by operator actions in time order | `crates/vigil-web/src/api.rs` (`get_incident_detail`); `crates/vigil-web/tests/incident_detail.rs` | proven |
+| The UI never shows sample data as if it were live | `apps/web/src/lib/api.ts` (`fallbackToSample`, writes throw instead of faking success); `apps/web/src/components/SampleDataBanner.tsx`; `capture-all.mjs` refuses to screenshot sample data | inspected |
+| Copilot never takes operator actions | `crates/vigil-core/src/copilot.rs` has no write path; its answers are only appended to the audit log | inspected |
+| `VIGIL_REQUIRE_AUTH` protects write paths | `crates/vigil-web/src/api.rs` auth checks | inspected, no tests yet ([issue](https://github.com/AngelP17/Vigil/issues?q=label%3A%22good+first+issue%22)) |
+| `VIGIL_ENFORCE_TENANT_SCOPE` limits operators to their tenant | `crates/vigil-core/src/incidents.rs`, `crates/vigil-web/src/api.rs` | inspected, no tests yet |
+| No required SaaS, cloud database or LLM API | Outbound HTTP exists only for optional Slack webhooks and mesh peers you configure (`reqwest` usage in `crates/vigil-web`) | inspected |
+| Builds on Rust 1.89+ | `rust-version` in each crate; CI job `msrv` | proven in CI |
+| `docker compose up --build` serves the UI and API | `Dockerfile`; CI job `docker` builds the image and checks `/`, `/api/health` and `/api/incidents` | proven in CI |
+| Write throughput and verification speed figures in the README | `scripts/bench.sh`; raw output in `benchmarks/results/` | reproducible, hardware-specific |

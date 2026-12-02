@@ -31,7 +31,7 @@ pub use incidents::{
     create_incident, get_incident, list_incidents, list_incidents_by_status,
     list_incidents_filtered, reorder_incident, update_status, IncidentFilters, ReorderPayload,
 };
-pub use merkle::{build_merkle_proof, compute_merkle_root, verify_chain, ChainError};
+pub use merkle::{build_merkle_proof, compute_merkle_root, store_root, verify_chain, ChainError};
 pub use models::{
     DecisionAuditLog, HealthSnapshot, Incident, IncidentDetail, OperatorAction, PipelineRun,
 };
