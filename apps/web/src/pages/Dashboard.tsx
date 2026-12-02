@@ -320,27 +320,29 @@ function IncidentListView({ onSelect }: { onSelect: (id: string) => void }) {
 function IncidentDetailView({ id, onBack }: { id: string; onBack: () => void }) {
   const [detail, setDetail] = useState<api.IncidentDetail | null>(null)
   const [replay, setReplay] = useState<Record<string, unknown> | null>(null)
+  const [loadError, setLoadError] = useState('')
   const [copilotMode, setCopilotMode] = useState('summary')
   const [copilotResponse, setCopilotResponse] = useState('')
   const [copilotLoading, setCopilotLoading] = useState(false)
   const [actionNote, setActionNote] = useState('')
   const [actionLoading, setActionLoading] = useState(false)
   const [actionError, setActionError] = useState('')
-  const [loadError, setLoadError] = useState('')
   const [, startTransition] = useTransition()
 
   const load = useCallback(async (signal?: AbortSignal) => {
-    setLoadError('')
     try {
       const d = await api.getIncident(id)
       const r = await api.getReplay(id)
       if (signal?.aborted) return
       startTransition(() => {
+        setLoadError('')
         setDetail(d)
         setReplay(r)
       })
     } catch (error) {
-      if (!signal?.aborted) setLoadError(error instanceof Error ? error.message : 'Could not load the incident.')
+      if (signal?.aborted) return
+      const message = error instanceof Error ? error.message : 'Could not load the incident.'
+      startTransition(() => setLoadError(message))
     }
   }, [id])
 

@@ -18,7 +18,7 @@ async function shot(page, name) {
 }
 
 async function main() {
-  const browser = await chromium.launch();
+  const browser = await chromium.launch(process.env.PLAYWRIGHT_CHANNEL ? { channel: process.env.PLAYWRIGHT_CHANNEL } : {});
   const page = await browser.newPage({
     viewport: { width: 1440, height: 900 },
   });

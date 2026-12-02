@@ -25,7 +25,10 @@ pub enum GossipMessage {
     },
 }
 
-/// Live view of remote peers seen via gossip (Iroh hook would call `handle_message`).
+/// Upper bound on tracked peers so a misbehaving sender cannot grow the map without limit.
+pub const MAX_PEERS: usize = 256;
+
+/// Live view of remote peers, fed by `handle_message` (HTTP `/api/mesh/gossip` in the daemon).
 #[derive(Clone)]
 pub struct PeerState {
     pub last_seen: std::time::Instant,
@@ -171,7 +174,6 @@ impl GossipEngine {
             clock_bytes,
         };
         debug!("Announcing: {:?}", msg);
-        // In real Iroh impl, broadcast here
     }
 
     pub async fn handle_message(&self, msg: GossipMessage) {
@@ -184,6 +186,13 @@ impl GossipEngine {
             }
             let wall = Utc::now();
             let mut peers = self.peers.write().await;
+            if !peers.contains_key(&node_id) && peers.len() >= MAX_PEERS {
+                debug!(
+                    "Ignoring peer {} past the {} peer limit",
+                    node_id, MAX_PEERS
+                );
+                return;
+            }
             peers.insert(
                 node_id.clone(),
                 PeerState {

@@ -115,6 +115,20 @@ impl ForgeStore {
         })
     }
 
+    /// Latest hash for every sensor, sorted by sensor id.
+    pub fn sensor_heads(&self) -> Result<Vec<(String, String)>, StorageError> {
+        let mut heads = Vec::new();
+        for item in self.db.scan_prefix("idx:") {
+            let (key, value) = item?;
+            heads.push((
+                String::from_utf8_lossy(&key[4..]).to_string(),
+                String::from_utf8_lossy(&value).to_string(),
+            ));
+        }
+        heads.sort();
+        Ok(heads)
+    }
+
     pub fn get_db(&self) -> &Db {
         &self.db
     }

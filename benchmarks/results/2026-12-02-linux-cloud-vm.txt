@@ -1,0 +1,20 @@
+# Vigil storage benchmark
+date_utc: 2026-12-02T22:40:56Z
+commit: 9aa7ede
+rustc: rustc 1.97.0 (2d8144b78 2026-07-07)
+os: Linux 6.18.44-fc-v1098 x86_64
+cpu: Intel(R) Xeon(R) Processor @ 2.30GHz
+cpus: 2
+
+## 10000 records
+10000 writes in 0.29s (34167 ops/sec)
+✓ Verified 10000 nodes, root ac2bfbf1ee1df801...
+verify wall time: 0.048 s
+
+## 100000 records
+100000 writes in 3.06s (32661 ops/sec)
+✓ Verified 100000 nodes, root ac2bfbf1ee1df801...
+verify wall time: 0.590 s
+
+## end-to-end proof
+proof verdict: PASS, wall time: 0.823 s

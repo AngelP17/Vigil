@@ -15,7 +15,7 @@ const out = join(__dirname, '../../docs/readme-vigil-landing.png');
 const base = process.env.VIGIL_BASE_URL || 'http://127.0.0.1:8080';
 
 async function main() {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await chromium.launch({ headless: true, ...(process.env.PLAYWRIGHT_CHANNEL ? { channel: process.env.PLAYWRIGHT_CHANNEL } : {}) });
   const page = await browser.newPage({
     viewport: { width: 1440, height: 900 },
     deviceScaleFactor: 1,
