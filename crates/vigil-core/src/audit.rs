@@ -18,6 +18,34 @@ fn timeline_hashes(snapshot: &Value) -> Vec<String> {
         .unwrap_or_default()
 }
 
+pub const VERIFIED: &str = "Valid Merkle path - data untampered";
+pub const VERIFICATION_FAILED: &str = "Merkle verification failed";
+pub const NOTHING_TO_VERIFY: &str = "No audit records to verify";
+
+/// Recomputes the Merkle root an audit entry was stored with, using the same
+/// inputs `log_decision` and `log_copilot_response` hashed at write time.
+pub fn expected_root(audit: &DecisionAuditLog) -> Option<String> {
+    let snapshot_json = audit.inputs_snapshot_json.as_deref()?;
+    if audit.stage.as_deref() == Some("copilot") {
+        let answer = audit.reasoning_text.clone().unwrap_or_default();
+        return Some(compute_merkle_root(&[snapshot_json.to_string(), answer]));
+    }
+    let snapshot = serde_json::from_str::<Value>(snapshot_json).ok()?;
+    let leaves = timeline_hashes(&snapshot);
+    Some(if leaves.is_empty() {
+        compute_merkle_root(&[snapshot_json.to_string()])
+    } else {
+        compute_merkle_root(&leaves)
+    })
+}
+
+fn audit_verifies(audit: &DecisionAuditLog) -> bool {
+    match (&audit.merkle_root, expected_root(audit)) {
+        (Some(stored), Some(expected)) => *stored == expected,
+        _ => false,
+    }
+}
+
 pub async fn log_decision(
     pool: &SqlitePool,
     incident_id: &str,
@@ -155,10 +183,17 @@ pub async fn get_replay(pool: &SqlitePool, incident_id: &str) -> sqlx::Result<Va
         .map(|item| compute_merkle_root(&[item.to_string()]))
         .collect();
     let proof = build_merkle_proof(&leaf_hashes);
-    let verification = if leaf_hashes.is_empty() || compute_merkle_root(&leaf_hashes) == root {
-        "Valid Merkle path - data untampered"
+    let failed_entries: Vec<&str> = audits
+        .iter()
+        .filter(|audit| !audit_verifies(audit))
+        .map(|audit| audit.id.as_str())
+        .collect();
+    let verification = if audits.is_empty() {
+        NOTHING_TO_VERIFY
+    } else if failed_entries.is_empty() {
+        VERIFIED
     } else {
-        "Merkle verification failed"
+        VERIFICATION_FAILED
     };
 
     Ok(json!({
@@ -171,5 +206,7 @@ pub async fn get_replay(pool: &SqlitePool, incident_id: &str) -> sqlx::Result<Va
         "operator_actions": actions,
         "copilot_entries": copilot_entries,
         "verification": verification,
+        "verified_entries": audits.len() - failed_entries.len(),
+        "failed_entries": failed_entries,
     }))
 }
