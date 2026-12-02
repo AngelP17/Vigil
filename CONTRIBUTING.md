@@ -4,12 +4,12 @@ Thanks for taking a look. Small, focused pull requests are the easiest to review
 
 ## Setup
 
-You need Rust 1.89+ (`rustup`), Node.js 22 and npm.
+You need Rust 1.89+ (`rustup`), Node.js 22 or newer and npm.
 
 ```bash
 git clone https://github.com/AngelP17/Vigil && cd Vigil
 cargo test --workspace                     # backend tests, about a minute on first build
-cargo run -p vigil-cli -- proof            # end-to-end proof, should print six PASS lines
+make proof                                 # replay tests plus the end-to-end proof, should print six PASS lines
 cargo run -p vigil-cli -- daemon --port 8080
 ```
 

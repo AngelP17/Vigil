@@ -55,22 +55,15 @@ async function apiFetch(path: string, opts: RequestInit = {}): Promise<Response>
 /* ─── AUTH ─── */
 
 export async function login(username: string, password: string) {
-  try {
-    const res = await apiFetch('/api/auth/login', {
-      method: 'POST',
-      body: JSON.stringify({ username, password }),
-    });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const data = await res.json();
-    sessionStorage.setItem('vigil_token', data.token);
-    return data;
-  } catch (error) {
-    fallbackToSample(error, 'login');
-    // Mock fallback
-    const mock = { token: 'mock-token-xyz', username, role: 'supervisor', tenant_id: 'default' };
-    sessionStorage.setItem('vigil_token', mock.token);
-    return mock;
-  }
+  const res = await apiFetch('/api/auth/login', {
+    method: 'POST',
+    body: JSON.stringify({ username, password }),
+  });
+  if (res.status === 401) throw new Error('Invalid username or password.');
+  if (!res.ok) throw new Error('Sign-in failed. Try again.');
+  const data = await res.json();
+  sessionStorage.setItem('vigil_token', data.token);
+  return data;
 }
 
 export async function logout() {
@@ -89,9 +82,8 @@ export async function getMe() {
     const res = await apiFetch('/api/auth/me');
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return await res.json();
-  } catch (error) {
-    fallbackToSample(error, 'getMe');
-    return { username: 'operator', role: 'supervisor', tenant_id: 'default' };
+  } catch {
+    return null;
   }
 }
 
@@ -250,29 +242,10 @@ export async function listIncidents(filters?: Record<string, string>) {
 }
 
 export async function getIncident(id: string): Promise<IncidentDetail> {
-  try {
-    const res = await apiFetch(`/api/incidents/${id}`);
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    return await res.json();
-  } catch (error) {
-    fallbackToSample(error, 'getIncident');
-    const inc = MOCK_INCIDENTS.find(i => i.id === id) || MOCK_INCIDENTS[0];
-    return {
-      incident: inc,
-      actions: [
-        { id: 'act-1', action_type: 'acknowledge', action_note: 'Acknowledged by shift supervisor', taken_by: 'operator_1', taken_at: new Date(Date.now() - 1000 * 60 * 30).toISOString() },
-        { id: 'act-2', action_type: 'assign_maintenance', action_note: 'Assigned to maintenance team B', taken_by: 'supervisor_jones', taken_at: new Date(Date.now() - 1000 * 60 * 25).toISOString() },
-      ],
-      timeline: [
-        { timestamp: inc.opened_at || '', event_type: 'detection', description: `Rule ${inc.incident_type} fired`, actor: 'vigil-engine' },
-        { timestamp: new Date(Date.now() - 1000 * 60 * 30).toISOString(), event_type: 'action', description: 'Incident acknowledged', actor: 'operator_1' },
-        { timestamp: new Date(Date.now() - 1000 * 60 * 25).toISOString(), event_type: 'action', description: 'Assigned to maintenance team B', actor: 'supervisor_jones' },
-      ],
-      copilot_history: [
-        { mode: 'summary', response: 'This incident indicates a significant temperature excursion on Ontario Line 1. The spike correlates with scheduled maintenance (MT-2024-0892) but exceeds expected variance. Recommend immediate inspection of cooling subsystem.', requested_by: 'operator_1', created_at: new Date(Date.now() - 1000 * 60 * 28).toISOString() },
-      ],
-    };
-  }
+  const res = await apiFetch(`/api/incidents/${encodeURIComponent(id)}`);
+  if (res.status === 404) throw new Error('Incident not found.');
+  if (!res.ok) throw new Error('Could not load the incident.');
+  return await res.json();
 }
 
 export async function takeAction(incidentId: string, actionType: string, note: string, takenBy: string) {

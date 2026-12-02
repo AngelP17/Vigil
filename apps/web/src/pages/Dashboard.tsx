@@ -38,8 +38,9 @@ Chart.register(...registerables)
 function LoginBar({ onRefresh }: { onRefresh: () => void }) {
   const [user, setUser] = useState('')
   const [pass, setPass] = useState('')
-  const [me, setMe] = useState<{ username?: string; role?: string } | null>(null)
   const [loginError, setLoginError] = useState('')
+  const [signingIn, setSigningIn] = useState(false)
+  const [me, setMe] = useState<{ username?: string; role?: string } | null>(null)
   const [, startTransition] = useTransition()
 
   const refreshMe = useCallback(async () => {
@@ -55,17 +56,18 @@ function LoginBar({ onRefresh }: { onRefresh: () => void }) {
 
   async function doLogin() {
     setLoginError('')
+    setSigningIn(true)
     try {
-      await api.login(user || 'operator', pass || 'vigil')
-    } catch (e: unknown) {
-      const message = e instanceof Error ? e.message : String(e)
-      setLoginError(message === 'HTTP 401' ? 'Wrong username or password.' : `Sign in failed: ${message}`)
-      return
+      await api.login(user, pass)
+      setUser('')
+      setPass('')
+      await refreshMe()
+      onRefresh()
+    } catch (error) {
+      setLoginError(error instanceof Error ? error.message : 'Sign-in failed.')
+    } finally {
+      setSigningIn(false)
     }
-    setUser('')
-    setPass('')
-    await refreshMe()
-    onRefresh()
   }
 
   async function doLogout() {
@@ -82,6 +84,8 @@ function LoginBar({ onRefresh }: { onRefresh: () => void }) {
             value={user}
             onChange={e => setUser(e.target.value)}
             placeholder="user"
+            aria-label="Username"
+            autoComplete="username"
             className="px-3 py-1 bg-white/[0.04] border border-[var(--vigil-border)] text-[var(--vigil-text)] text-xs rounded focus:outline-none focus:border-[var(--vigil-accent)] w-24"
           />
           <input
@@ -89,12 +93,14 @@ function LoginBar({ onRefresh }: { onRefresh: () => void }) {
             value={pass}
             onChange={e => setPass(e.target.value)}
             placeholder="password"
+            aria-label="Password"
+            autoComplete="current-password"
             className="px-3 py-1 bg-white/[0.04] border border-[var(--vigil-border)] text-[var(--vigil-text)] text-xs rounded focus:outline-none focus:border-[var(--vigil-accent)] w-24"
           />
-          <ActionButton onClick={doLogin} className="py-1">
+          <ActionButton onClick={doLogin} disabled={signingIn || !user.trim() || !pass} className="py-1">
             <LogIn size={11} /> Sign in
           </ActionButton>
-          {loginError && <span role="alert" className="text-[10px] text-red-400">{loginError}</span>}
+          {loginError && <p role="alert" className="text-xs text-red-400">{loginError}</p>}
         </>
       ) : (
         <span className="text-[10px] text-[var(--vigil-muted)] font-mono">{me.username} · {me.role}</span>
@@ -323,24 +329,28 @@ function IncidentDetailView({ id, onBack }: { id: string; onBack: () => void }) 
   const [actionError, setActionError] = useState('')
   const [, startTransition] = useTransition()
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (signal?: AbortSignal) => {
     try {
       const d = await api.getIncident(id)
       const r = await api.getReplay(id)
+      if (signal?.aborted) return
       startTransition(() => {
         setLoadError('')
         setDetail(d)
         setReplay(r)
       })
-    } catch (e: unknown) {
-      const message = e instanceof Error ? e.message : String(e)
-      startTransition(() => {
-        setLoadError(message === 'HTTP 404' ? `Incident ${id} was not found.` : `Could not load incident ${id}: ${message}`)
-      })
+    } catch (error) {
+      if (signal?.aborted) return
+      const message = error instanceof Error ? error.message : 'Could not load the incident.'
+      startTransition(() => setLoadError(message))
     }
   }, [id])
 
-  useEffect(() => { load() }, [load])
+  useEffect(() => {
+    const controller = new AbortController()
+    load(controller.signal)
+    return () => controller.abort()
+  }, [load])
 
   async function runCopilot() {
     setCopilotLoading(true)
@@ -375,12 +385,10 @@ function IncidentDetailView({ id, onBack }: { id: string; onBack: () => void }) 
   }
 
   if (loadError) {
-    return (
-      <div className="flex flex-col gap-4 py-8" role="alert">
-        <p className="text-sm text-[var(--vigil-muted)]">{loadError}</p>
-        <button type="button" onClick={onBack} className="self-start text-sm underline">Return to queue</button>
-      </div>
-    )
+    return <div className="space-y-4">
+      <ActionButton onClick={onBack}><ChevronLeft size={14} /> Back to incidents</ActionButton>
+      <ErrorState title={loadError} onRetry={() => load()} />
+    </div>
   }
 
   if (!detail) {
@@ -1151,8 +1159,9 @@ export default function Dashboard() {
       <div className="flex flex-1 overflow-hidden">
         <Sidebar active={activeView} counts={counts} />
         <main className="flex-1 overflow-y-auto p-5">
+          <p className="mb-4 rounded border border-[var(--vigil-border)] p-3 text-sm">Demo environment. The server seeds synthetic incidents and some views can show sample data when it is unavailable.</p>
           {activeView === 'incidents' && <IncidentListView onSelect={handleSelectIncident} />}
-          {activeView === 'detail' && selectedIncident && <IncidentDetailView id={selectedIncident} onBack={handleBack} />}
+          {activeView === 'detail' && selectedIncident && <IncidentDetailView key={selectedIncident} id={selectedIncident} onBack={handleBack} />}
           {activeView === 'health' && <HealthView />}
           {activeView === 'telemetry' && <TelemetryView />}
           {activeView === 'mesh' && <MeshView />}
