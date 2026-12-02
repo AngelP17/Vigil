@@ -21,14 +21,6 @@ jobs:
         run: cargo check --all-features --locked
       - name: Test
         run: cargo test --workspace --locked
-      - name: Proof
-        run: cargo run --locked -p vigil-cli -- proof --out artifacts/latest
-      - name: Upload proof
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: vigil-proof
-          path: artifacts/latest/proof.json
 
   msrv:
     runs-on: ubuntu-latest
@@ -55,22 +47,44 @@ jobs:
       - run: npm run lint
       - run: npm run build
 
-  docker:
+  replay-proof:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - name: Build image
-        run: docker build -t vigil:ci .
-      - name: Smoke test
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - run: make proof
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: vigil-replay-proof
+          path: artifacts/latest
+
+  container-smoke:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - run: npm ci --prefix demo/screenshots
+      - run: npx --prefix demo/screenshots playwright install --with-deps chromium
+      - run: docker build -t vigil-smoke .
+      - name: Check daemon, dashboard and assets
         run: |
-          docker run -d --name vigil -p 8080:8080 vigil:ci
-          for i in $(seq 1 60); do
-            if curl -fsS http://127.0.0.1:8080/api/health > /dev/null; then break; fi
+          docker run -d --name vigil-smoke -p 127.0.0.1:8080:8080 vigil-smoke
+          trap 'docker logs vigil-smoke; docker rm -f vigil-smoke' EXIT
+          for i in {1..45}; do
+            curl -fsS http://127.0.0.1:8080/api/health && break
             sleep 2
           done
-          curl -fsS http://127.0.0.1:8080/api/health
-          curl -fsS http://127.0.0.1:8080/ | grep -q '<div id="root">'
-          test "$(curl -fsS http://127.0.0.1:8080/api/incidents | python3 -c 'import sys,json; print(len(json.load(sys.stdin)))')" -gt 0
-      - name: Logs on failure
-        if: failure()
-        run: docker logs vigil
+          curl -fsS http://127.0.0.1:8080/api/health | jq -e 'type == "object"'
+          curl -fsS http://127.0.0.1:8080/api/incidents | jq -e 'type == "array" and length > 0'
+          asset=$(curl -fsS http://127.0.0.1:8080/dashboard | grep -oE '/assets/[^"]+\.js')
+          test -n "$asset"
+          curl -fsSI "http://127.0.0.1:8080$asset" | grep -i '^content-type:.*javascript'
+          node demo/screenshots/workbench-smoke.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: vigil-workbench-screenshots
+          path: artifacts/workbench

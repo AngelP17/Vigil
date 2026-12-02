@@ -1,0 +1,6 @@
+.git
+target
+tmp
+vigil_data
+**/node_modules
+**/dist

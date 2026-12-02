@@ -6,7 +6,7 @@ Run everything marked proven with:
 
 ```bash
 cargo test --workspace
-cargo run -p vigil-cli -- proof
+make proof          # replay/copilot tests, then `vigil proof`
 ```
 
 | Claim | Evidence | Status |
@@ -33,5 +33,5 @@ cargo run -p vigil-cli -- proof
 | `VIGIL_ENFORCE_TENANT_SCOPE` limits operators to their tenant | `crates/vigil-core/src/incidents.rs`, `crates/vigil-web/src/api.rs` | inspected, no tests yet |
 | No required SaaS, cloud database or LLM API | Outbound HTTP exists only for optional Slack webhooks and mesh peers you configure (`reqwest` usage in `crates/vigil-web`) | inspected |
 | Builds on Rust 1.89+ | `rust-version` in each crate; CI job `msrv` | proven in CI |
-| `docker compose up --build` serves the UI and API | `Dockerfile`; CI job `docker` builds the image and checks `/`, `/api/health` and `/api/incidents` | proven in CI |
+| `docker compose up --build` serves the UI and API | `Dockerfile`; CI job `container-smoke` builds the image, checks health, incidents and the served JS asset, and drives the workbench in a browser (`demo/screenshots/workbench-smoke.mjs`) | proven in CI |
 | Write throughput and verification speed figures in the README | `scripts/bench.sh`; raw output in `benchmarks/results/` | reproducible, hardware-specific |
