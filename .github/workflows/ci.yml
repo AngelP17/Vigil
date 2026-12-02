@@ -28,9 +28,14 @@ jobs:
           path: artifacts/latest
 
   container-smoke:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - run: npm ci --prefix demo/screenshots
+      - run: npx --prefix demo/screenshots playwright install --with-deps chromium
       - run: docker build -t vigil-smoke .
       - name: Check daemon, dashboard and assets
         run: |
@@ -45,3 +50,9 @@ jobs:
           asset=$(curl -fsS http://127.0.0.1:8080/dashboard | grep -oE '/assets/[^"]+\.js')
           test -n "$asset"
           curl -fsSI "http://127.0.0.1:8080$asset" | grep -i '^content-type:.*javascript'
+          node demo/screenshots/workbench-smoke.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: vigil-workbench-screenshots
+          path: artifacts/workbench
