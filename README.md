@@ -19,7 +19,7 @@ git clone https://github.com/AngelP17/Vigil && cd Vigil
 cargo run -p vigil-cli -- daemon --port 8080   # seeds demo data, runs detection, serves the UI
 ```
 
-Open http://localhost:8080. Or with Docker: `docker compose up --build`.
+Open http://localhost:8080/dashboard. Or run `docker compose up --build` to compile the frontend and Rust workspace in the image.
 
 ## Proof
 
@@ -40,7 +40,7 @@ PASS telemetry_detects_tampering: edited a record in georgia-line2-temp; verifie
 PASS mesh_announcements: both nodes listed each other after 26 ms
 ```
 
-CI runs the proof on every push and pull request and uploads `proof.json` as a build artifact. Every public claim is mapped to its evidence in [docs/CLAIMS.md](docs/CLAIMS.md).
+CI runs the proof on every push and pull request and uploads `proof.json` as a build artifact. `make proof` separately runs the focused replay and copilot regression suite and writes its verdict and test log to `artifacts/latest/`. The container workbench smoke test builds the frontend from source and checks real seeded incidents, invalid login, missing incidents, and unknown routes. Every public claim is mapped to its evidence in [docs/CLAIMS.md](docs/CLAIMS.md).
 
 ## What it does
 
@@ -216,7 +216,7 @@ Measured on a 2 vCPU Intel Xeon @ 2.30GHz cloud VM, Linux, rustc 1.97.0. Single-
 ## Limitations
 
 - Demo data only. No real PLC or historian integration has been tested.
-- Replay verification detects edits to stored evidence. Someone with write access to the SQLite file can rewrite an entry and its stored root together, and that is not detected.
+- Replay verification detects edits to stored evidence. Whole audit-row deletion or rewriting an entry and its stored root together is not detectable without an independent checkpoint. An empty audit log is never reported as verified.
 - `vigil verify` walks a sensor chain from the latest stored record. If the newest records are deleted and the head pointer is moved back, the shorter chain still verifies ([issue #7](https://github.com/AngelP17/Vigil/issues/7)).
 - The mesh exchanges roots only and does not replicate or reconcile telemetry. The CRDT and CAR export code in `vigil-p2p` and `vigil-sync` is not wired into live sync.
 - Auth and tenant scoping (`VIGIL_REQUIRE_AUTH`, `VIGIL_ENFORCE_TENANT_SCOPE`) exist but are not covered by automated tests yet.
