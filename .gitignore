@@ -1,6 +1,5 @@
 /target
 **/*.rs.bk
-Cargo.lock
 forge_data/
 vigil_data/
 *.car
@@ -8,5 +7,7 @@ vigil_data/
 .claude/
 *.log
 demo/screenshots/node_modules/
-
-/artifacts/
+tmp/
+artifacts/
+apps/web/node_modules/
+apps/web/dist/

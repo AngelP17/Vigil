@@ -27,8 +27,10 @@ pub struct AppState {
     pub require_auth: bool,
     /// When true, authenticated operators only see incidents for their `tenant_id` unless role is `supervisor` or `admin`.
     pub enforce_tenant_scope: bool,
-    /// Live gossip / mesh view (Iroh hook feeds `handle_message` in a full deployment).
+    /// Mesh view, fed by peers that POST root announcements to `/api/mesh/gossip`.
     pub gossip: Arc<vigil_p2p::GossipEngine>,
+    /// Shared secret peers must send as `X-Vigil-Mesh-Token` (from `VIGIL_MESH_TOKEN`). None accepts any peer.
+    pub mesh_token: Option<String>,
     /// Slack incoming webhook — env or SQLite `app_settings`; runtime updates from dashboard.
     pub slack_webhook: Arc<RwLock<Option<String>>>,
 }
@@ -49,6 +51,7 @@ pub fn create_router(state: Arc<AppState>) -> Router {
         .route("/api/line/:id/oee", get(api::get_oee))
         .route("/api/status", get(get_status))
         .route("/api/mesh/topology", get(get_topology))
+        .route("/api/mesh/gossip", post(receive_gossip))
         .route("/api/export/:id/car", get(download_sensor_car))
         .route("/api/export/:id", post(export_sensor_meta))
         .route(
@@ -152,6 +155,75 @@ async fn dashboard_handler() -> impl IntoResponse {
 
 async fn favicon_handler() -> StatusCode {
     StatusCode::NO_CONTENT
+}
+
+async fn receive_gossip(
+    State(state): State<Arc<AppState>>,
+    headers: axum::http::HeaderMap,
+    Json(message): Json<vigil_p2p::GossipMessage>,
+) -> StatusCode {
+    match &state.mesh_token {
+        Some(expected) => {
+            let provided = headers
+                .get(MESH_TOKEN_HEADER)
+                .and_then(|value| value.to_str().ok());
+            if provided != Some(expected.as_str()) {
+                return StatusCode::UNAUTHORIZED;
+            }
+        }
+        // With auth required, an open mesh endpoint would let anyone inject peers.
+        None if state.require_auth => return StatusCode::UNAUTHORIZED,
+        None => {}
+    }
+    state.gossip.handle_message(message).await;
+    StatusCode::ACCEPTED
+}
+
+pub const MESH_TOKEN_HEADER: &str = "x-vigil-mesh-token";
+
+/// Announces this node's telemetry root to each peer on a fixed interval.
+/// Failures are logged and retried on the next tick; a down peer never stops the loop.
+pub fn spawn_mesh_announcer(
+    state: Arc<AppState>,
+    peers: Vec<String>,
+    interval: std::time::Duration,
+) -> tokio::task::JoinHandle<()> {
+    tokio::spawn(async move {
+        let client = reqwest::Client::builder()
+            .timeout(std::time::Duration::from_secs(5))
+            .build()
+            .expect("http client");
+        let mut ticker = tokio::time::interval(interval);
+        loop {
+            ticker.tick().await;
+            let root = {
+                let store = state.store.lock().await;
+                vigil_core::store_root(&store).unwrap_or_default()
+            };
+            state.gossip.touch_local_activity().await;
+            let message = vigil_p2p::GossipMessage::RootAnnouncement {
+                sensor_id: "*".to_string(),
+                root_hash: root,
+                node_id: state.node_id.clone(),
+                clock_bytes: Vec::new(),
+            };
+            for peer in &peers {
+                let url = format!("{}/api/mesh/gossip", peer.trim_end_matches('/'));
+                let mut request = client.post(&url).json(&message);
+                if let Some(token) = &state.mesh_token {
+                    request = request.header(MESH_TOKEN_HEADER, token);
+                }
+                match request.send().await {
+                    Ok(response) if response.status().is_success() => {}
+                    Ok(response) => tracing::warn!(
+                        "Mesh peer {url} rejected announcement: {}",
+                        response.status()
+                    ),
+                    Err(error) => tracing::warn!("Mesh peer {url} unreachable: {error}"),
+                }
+            }
+        }
+    })
 }
 
 async fn list_sensors(State(state): State<Arc<AppState>>) -> impl IntoResponse {

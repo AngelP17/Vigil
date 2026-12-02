@@ -419,7 +419,7 @@ async fn collect_incident_telemetry(
         }
     }
 
-    history.sort_by(|left, right| right.timestamp_ns.cmp(&left.timestamp_ns));
+    history.sort_by_key(|node| std::cmp::Reverse(node.timestamp_ns));
     history.truncate(18);
     history
 }
@@ -717,22 +717,31 @@ pub async fn get_incident_detail(
         })
         .collect();
 
-    // Derive timeline from actions if not already present
-    let timeline: Option<Vec<TimelineEventResponse>> = if actions.is_empty() {
-        None
-    } else {
-        Some(
-            actions
-                .iter()
-                .map(|a| TimelineEventResponse {
-                    timestamp: a.created_at.clone().unwrap_or_default(),
-                    event_type: a.action_type.clone(),
-                    description: a.note.clone(),
-                    actor: Some(a.taken_by.clone()),
-                })
-                .collect(),
-        )
-    };
+    // Timeline: the detection that opened the incident, then every operator action.
+    let mut timeline: Vec<TimelineEventResponse> = Vec::with_capacity(actions.len() + 1);
+    if let Some(opened_at) = detail.incident.opened_at.clone() {
+        timeline.push(TimelineEventResponse {
+            timestamp: opened_at,
+            event_type: "detection".to_string(),
+            description: format!(
+                "Rule {} fired",
+                detail
+                    .incident
+                    .incident_type
+                    .as_deref()
+                    .unwrap_or("unknown")
+            ),
+            actor: Some("vigil-engine".to_string()),
+        });
+    }
+    timeline.extend(actions.iter().map(|a| TimelineEventResponse {
+        timestamp: a.created_at.clone().unwrap_or_default(),
+        event_type: a.action_type.clone(),
+        description: a.note.clone(),
+        actor: Some(a.taken_by.clone()),
+    }));
+    timeline.sort_by(|a, b| a.timestamp.cmp(&b.timestamp));
+    let timeline = Some(timeline);
 
     Ok(Json(IncidentDetailResponse {
         incident: detail.incident.into(),

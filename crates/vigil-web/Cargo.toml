@@ -2,6 +2,7 @@
 name = "vigil-web"
 version = "0.2.0"
 edition = "2021"
+rust-version = "1.89"
 
 [dependencies]
 vigil-core = { path = "../vigil-core" }
@@ -18,3 +19,8 @@ tracing = { workspace = true }
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 urlencoding = "2"
 printpdf = "0.3"
+
+[dev-dependencies]
+tower = { version = "0.5", features = ["util"] }
+tempfile = { workspace = true }
+anyhow = { workspace = true }

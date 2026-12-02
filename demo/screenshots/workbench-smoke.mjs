@@ -6,7 +6,7 @@ import { chromium } from 'playwright'
 const base = process.env.VIGIL_BASE_URL || 'http://127.0.0.1:8080'
 const output = process.env.VIGIL_SCREENSHOTS || 'artifacts/workbench'
 await mkdir(output, { recursive: true })
-const browser = await chromium.launch()
+const browser = await chromium.launch({ channel: process.env.PLAYWRIGHT_CHANNEL || undefined })
 try {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
   const errors = []

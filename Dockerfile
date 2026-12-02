@@ -5,18 +5,20 @@ RUN npm ci
 COPY apps/web ./
 RUN npm run build
 
-FROM rust:bookworm AS builder
+FROM rust:1.89-bookworm AS builder
 WORKDIR /app
-COPY Cargo.toml ./
-COPY crates ./crates
-COPY migrations ./migrations
-RUN cargo build --release -p vigil-cli
+COPY . .
+RUN cargo build --release --locked -p vigil-cli
 
 FROM debian:bookworm-slim
 WORKDIR /app
 COPY --from=builder /app/target/release/vigil-cli /usr/local/bin/vigil
 COPY --from=frontend /app/dist ./crates/vigil-web/static
 COPY migrations ./migrations
-RUN mkdir -p /data /app/data
+COPY data ./data
+COPY demo ./demo
+COPY scripts ./scripts
+RUN mkdir -p /data
 EXPOSE 8080
+# Global flags must come before the subcommand.
 CMD ["vigil", "--db-path", "/data/vigil_data", "--incident-db", "/data/vigil.db", "daemon", "--port", "8080"]

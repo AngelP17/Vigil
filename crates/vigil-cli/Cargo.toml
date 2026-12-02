@@ -2,6 +2,7 @@
 name = "vigil-cli"
 version = "0.1.0"
 edition = "2021"
+rust-version = "1.89"
 
 [[bin]]
 name = "vigil-cli"
@@ -19,3 +20,8 @@ tracing = { workspace = true }
 tracing-subscriber = { workspace = true }
 indicatif = { workspace = true }
 axum = { workspace = true }
+serde_json = { workspace = true }
+sqlx = { workspace = true }
+chrono = { workspace = true }
+bincode = { workspace = true }
+tempfile = { workspace = true }

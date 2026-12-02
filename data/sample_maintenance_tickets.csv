@@ -1,4 +1,4 @@
 id,machine_id,opened_at,closed_at,ticket_type,status,description
-"036f5bf9-06dd-4df2-96d7-75e603b9d993","ontario-line1","2026-06-01T14:19:05.059325+00:00","","cooling_fan","open","Historical fan degradation reported on ontario-line1; intermittent airflow loss under peak load."
-"5e30ae55-2397-4c37-abc4-ec1b3020dbb2","georgia-line2","2026-06-01T14:19:05.059325+00:00","","cooling_fan","open","Historical fan degradation reported on georgia-line2; intermittent airflow loss under peak load."
-"a9d522bd-5027-422d-baff-e969e26c7fc9","texas-line3","2026-06-01T14:19:05.059325+00:00","","cooling_fan","open","Historical fan degradation reported on texas-line3; intermittent airflow loss under peak load."
+"90f6fecd-7541-474e-a5b8-fdeaad4d1b30","ontario-line1","2026-12-02T22:32:27.555371404+00:00","","cooling_fan","open","Historical fan degradation reported on ontario-line1; intermittent airflow loss under peak load."
+"4af1b6cb-3a4e-4ee4-a2a1-04bcf6e4963f","georgia-line2","2026-12-02T22:32:27.555371404+00:00","","cooling_fan","open","Historical fan degradation reported on georgia-line2; intermittent airflow loss under peak load."
+"ca16185f-b51b-42da-b043-a609cb5d4290","texas-line3","2026-12-02T22:32:27.555371404+00:00","","cooling_fan","open","Historical fan degradation reported on texas-line3; intermittent airflow loss under peak load."
