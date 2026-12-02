@@ -8,3 +8,5 @@ vigil_data/
 .claude/
 *.log
 demo/screenshots/node_modules/
+
+/artifacts/
