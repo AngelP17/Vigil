@@ -4,13 +4,13 @@ Thanks for taking a look. Small, focused pull requests are the easiest to review
 
 ## Setup
 
-You need Rust 1.89+ (`rustup`), Node.js 22 and npm.
+You need Rust 1.89+ (`rustup`), Node.js 24 and npm.
 
 ```bash
 git clone https://github.com/AngelP17/Vigil && cd Vigil
-cargo test --workspace                     # backend tests, about a minute on first build
-cargo run -p vigil-cli -- proof            # end-to-end proof, should print six PASS lines
-cargo run -p vigil-cli -- daemon --port 8080
+cargo test --workspace --locked            # backend tests, about a minute on first build
+cargo run --locked -p vigil-cli -- proof   # end-to-end proof, should print six PASS lines
+cargo run --locked -p vigil-cli -- daemon --port 8080
 ```
 
 Frontend work:
@@ -41,6 +41,8 @@ cargo run -p vigil-cli -- proof
 ```
 
 and, if you touched `apps/web`, `npm run lint && npm run build`.
+
+Run `make proof` for the focused replay/copilot regression verdict and log. Run `docker compose up --build` and open `http://localhost:8080/dashboard` to verify the freshly compiled frontend against the running daemon. CI also exercises invalid credentials, a missing incident, and an unknown route.
 
 ## Ground rules
 

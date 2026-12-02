@@ -35,3 +35,6 @@ cargo run -p vigil-cli -- proof
 | Builds on Rust 1.89+ | `rust-version` in each crate; CI job `msrv` | proven in CI |
 | `docker compose up --build` serves the UI and API | `Dockerfile`; CI job `docker` builds the image and checks `/`, `/api/health` and `/api/incidents` | proven in CI |
 | Write throughput and verification speed figures in the README | `scripts/bench.sh`; raw output in `benchmarks/results/` | reproducible, hardware-specific |
+| Whole audit-row deletion is detected | Independent checkpoints not implemented; empty audit logs are explicitly not verified | not claimed |
+| Focused replay and copilot regression verdict and log | `make proof`, `scripts/proof.sh`, CI job `replay-proof` | automated in CI |
+| Fresh container workbench renders real incidents and rejects invalid credentials, missing incidents, and unknown routes | `demo/screenshots/workbench-smoke.mjs`, CI job `container-smoke` | automated in CI |
