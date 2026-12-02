@@ -5,12 +5,72 @@ on:
   pull_request:
 
 jobs:
-  build:
+  rust:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-      - name: Cargo check
-        run: cargo check --all-features
-      - name: Cargo test
-        run: cargo test
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Format
+        run: cargo fmt --check
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Check
+        run: cargo check --all-features --locked
+      - name: Test
+        run: cargo test --workspace --locked
+      - name: Proof
+        run: cargo run --locked -p vigil-cli -- proof --out artifacts/latest
+      - name: Upload proof
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vigil-proof
+          path: artifacts/latest/proof.json
+
+  msrv:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.89
+      - uses: Swatinem/rust-cache@v2
+      - name: Check on the minimum supported Rust version
+        run: cargo check --workspace --locked
+
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image
+        run: docker build -t vigil:ci .
+      - name: Smoke test
+        run: |
+          docker run -d --name vigil -p 8080:8080 vigil:ci
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:8080/api/health > /dev/null; then break; fi
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:8080/api/health
+          curl -fsS http://127.0.0.1:8080/ | grep -q '<div id="root">'
+          test "$(curl -fsS http://127.0.0.1:8080/api/incidents | python3 -c 'import sys,json; print(len(json.load(sys.stdin)))')" -gt 0
+      - name: Logs on failure
+        if: failure()
+        run: docker logs vigil

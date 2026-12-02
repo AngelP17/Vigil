@@ -1,13 +1,41 @@
 /**
  * Vigil API Client
  * Handles all communication with the Axum backend.
- * Falls back to realistic mock data when backend is unreachable.
+ * When the backend is unreachable, read calls return labeled sample data and
+ * announce it through the `vigil:sample-data` event so the UI can say so.
+ * HTTP errors are never masked, and write calls never pretend to succeed.
  */
 
 const API_BASE = '';
 
 function getToken(): string {
   return sessionStorage.getItem('vigil_token') || '';
+}
+
+export class BackendUnreachableError extends Error {
+  constructor(cause: unknown) {
+    super('Vigil backend is unreachable');
+    this.name = 'BackendUnreachableError';
+    this.cause = cause;
+  }
+}
+
+const sampleSources = new Set<string>();
+
+export function getSampleSources(): string[] {
+  return [...sampleSources];
+}
+
+/** Rethrows anything except an unreachable backend, then records that `source` is showing sample data. */
+function fallbackToSample(error: unknown, source: string): void {
+  if (!(error instanceof BackendUnreachableError)) throw error;
+  sampleSources.add(source);
+  window.dispatchEvent(new CustomEvent('vigil:sample-data', { detail: getSampleSources() }));
+}
+
+function toUserFacingError(error: unknown): Error {
+  if (error instanceof BackendUnreachableError) return new Error('Backend unreachable. Nothing was saved.');
+  return error instanceof Error ? error : new Error(String(error));
 }
 
 async function apiFetch(path: string, opts: RequestInit = {}): Promise<Response> {
@@ -17,7 +45,11 @@ async function apiFetch(path: string, opts: RequestInit = {}): Promise<Response>
   if (!headers.has('Content-Type') && opts.body && typeof opts.body === 'string') {
     headers.set('Content-Type', 'application/json');
   }
-  return fetch(`${API_BASE}${path}`, { ...opts, headers });
+  try {
+    return await fetch(`${API_BASE}${path}`, { ...opts, headers });
+  } catch (error) {
+    throw new BackendUnreachableError(error);
+  }
 }
 
 /* ─── AUTH ─── */
@@ -32,7 +64,8 @@ export async function login(username: string, password: string) {
     const data = await res.json();
     sessionStorage.setItem('vigil_token', data.token);
     return data;
-  } catch {
+  } catch (error) {
+    fallbackToSample(error, 'login');
     // Mock fallback
     const mock = { token: 'mock-token-xyz', username, role: 'supervisor', tenant_id: 'default' };
     sessionStorage.setItem('vigil_token', mock.token);
@@ -54,9 +87,10 @@ export async function logout() {
 export async function getMe() {
   try {
     const res = await apiFetch('/api/auth/me');
-    if (!res.ok) throw new Error();
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return await res.json();
-  } catch {
+  } catch (error) {
+    fallbackToSample(error, 'getMe');
     return { username: 'operator', role: 'supervisor', tenant_id: 'default' };
   }
 }
@@ -66,9 +100,10 @@ export async function getMe() {
 export async function getHealth() {
   try {
     const res = await apiFetch('/api/health');
-    if (!res.ok) throw new Error();
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return await res.json();
-  } catch {
+  } catch (error) {
+    fallbackToSample(error, 'getHealth');
     return {
       events_last_hour: 1247,
       incidents_open: 3,
@@ -83,9 +118,10 @@ export async function getHealth() {
 export async function getStatus() {
   try {
     const res = await apiFetch('/api/status');
-    if (!res.ok) throw new Error();
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return await res.json();
-  } catch {
+  } catch (error) {
+    fallbackToSample(error, 'getStatus');
     return {
       node_id: 'vigil-node-01',
       stats: { total_records: 45231 },
@@ -129,12 +165,15 @@ export interface IncidentDetail {
 }
 
 
+/** GET /api/incidents/:id returns `note`/`created_at`; the POST action response returns `action_note`/`taken_at`. */
 export interface ActionRecord {
   id: string;
   action_type: string;
-  note: string;
-  taken_by: string;
-  created_at?: string;
+  note?: string | null;
+  action_note?: string | null;
+  taken_by?: string | null;
+  created_at?: string | null;
+  taken_at?: string | null;
 }
 
 export interface TimelineEvent {
@@ -187,12 +226,12 @@ const MOCK_INCIDENTS: Incident[] = [
   },
   {
     id: 'inc-004',
-    title: 'Pressure Drop - Georgia Line 2',
-    description: 'Hydraulic pressure dropped below minimum operating threshold (42 PSI vs 55 PSI minimum) for 90 seconds.',
+    title: 'Temperature Spike - Georgia Line 2',
+    description: 'Sample data: temperature exceeded the rolling baseline on Georgia Line 2.',
     severity: 'high',
     status: 'open',
     machine_id: 'georgia-line2',
-    incident_type: 'pressure_drop',
+    incident_type: 'temp_spike',
     opened_at: new Date(Date.now() - 1000 * 60 * 180).toISOString(),
     tenant_id: 'default',
   },
@@ -202,9 +241,10 @@ export async function listIncidents(filters?: Record<string, string>) {
   try {
     const qs = filters ? '?' + new URLSearchParams(filters).toString() : '';
     const res = await apiFetch('/api/incidents' + qs);
-    if (!res.ok) throw new Error();
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return await res.json();
-  } catch {
+  } catch (error) {
+    fallbackToSample(error, 'listIncidents');
     return MOCK_INCIDENTS;
   }
 }
@@ -212,15 +252,16 @@ export async function listIncidents(filters?: Record<string, string>) {
 export async function getIncident(id: string): Promise<IncidentDetail> {
   try {
     const res = await apiFetch(`/api/incidents/${id}`);
-    if (!res.ok) throw new Error();
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return await res.json();
-  } catch {
+  } catch (error) {
+    fallbackToSample(error, 'getIncident');
     const inc = MOCK_INCIDENTS.find(i => i.id === id) || MOCK_INCIDENTS[0];
     return {
       incident: inc,
       actions: [
-        { id: 'act-1', action_type: 'acknowledge', note: 'Acknowledged by shift supervisor', taken_by: 'operator_1', created_at: new Date(Date.now() - 1000 * 60 * 30).toISOString() },
-        { id: 'act-2', action_type: 'assign', note: 'Assigned to maintenance team B', taken_by: 'supervisor_jones', created_at: new Date(Date.now() - 1000 * 60 * 25).toISOString() },
+        { id: 'act-1', action_type: 'acknowledge', action_note: 'Acknowledged by shift supervisor', taken_by: 'operator_1', taken_at: new Date(Date.now() - 1000 * 60 * 30).toISOString() },
+        { id: 'act-2', action_type: 'assign_maintenance', action_note: 'Assigned to maintenance team B', taken_by: 'supervisor_jones', taken_at: new Date(Date.now() - 1000 * 60 * 25).toISOString() },
       ],
       timeline: [
         { timestamp: inc.opened_at || '', event_type: 'detection', description: `Rule ${inc.incident_type} fired`, actor: 'vigil-engine' },
@@ -240,20 +281,20 @@ export async function takeAction(incidentId: string, actionType: string, note: s
       method: 'POST',
       body: JSON.stringify({ action_type: actionType, note, taken_by: takenBy }),
     });
-    if (!res.ok) throw new Error();
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return await res.json();
-  } catch {
-    return { status: 'ok', detail: null };
+  } catch (error) {
+    throw toUserFacingError(error);
   }
 }
 
 export async function runDetection() {
   try {
     const res = await apiFetch('/api/detection/run', { method: 'POST' });
-    if (!res.ok) throw new Error();
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return await res.json();
-  } catch {
-    return { status: 'ok', created_incidents: ['inc-005'], events_processed: 423, invalid_events: 3 };
+  } catch (error) {
+    throw toUserFacingError(error);
   }
 }
 
@@ -262,9 +303,10 @@ export async function runDetection() {
 export async function getReplay(id: string) {
   try {
     const res = await apiFetch(`/api/incidents/${id}/replay`);
-    if (!res.ok) throw new Error();
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return await res.json();
-  } catch {
+  } catch (error) {
+    fallbackToSample(error, 'getReplay');
     return {
       incident_id: id,
       merkle_root: '0x7a3f9c2e8b1d4f6a0e5c3b9d7f2a8e1c4b6d0f3a9e7c2b5d8f1a4e6c3b9d7f2a',
@@ -290,9 +332,10 @@ export async function runCopilot(id: string, mode: string, question?: string) {
       method: 'POST',
       body: JSON.stringify({ mode, question, requested_by: 'operator' }),
     });
-    if (!res.ok) throw new Error();
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return await res.json();
-  } catch {
+  } catch (error) {
+    fallbackToSample(error, 'runCopilot');
     const responses: Record<string, string> = {
       summary: 'This incident indicates a temperature excursion beyond the rolling baseline on Ontario Line 1. The deviation is 18% over 5 minutes, correlated with maintenance ticket MT-2024-0892. Confidence: 94%.',
       explain: 'The temp_spike rule fired because the rolling 5-minute average exceeded the baseline by >15%. Contributing factors: ambient temperature (+2C), reduced coolant flow (detected in auxiliary sensor), and bearing friction increase.',
@@ -308,9 +351,10 @@ export async function runCopilot(id: string, mode: string, question?: string) {
 export async function listSensors() {
   try {
     const res = await apiFetch('/api/sensors');
-    if (!res.ok) throw new Error();
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return await res.json();
-  } catch {
+  } catch (error) {
+    fallbackToSample(error, 'listSensors');
     return [
       'ontario-line1-temp',
       'ontario-line1-vibration',
@@ -329,9 +373,10 @@ export interface DataPoint {
 export async function getSensorHistory(sensorId: string) {
   try {
     const res = await apiFetch(`/api/sensor/${encodeURIComponent(sensorId)}/history`);
-    if (!res.ok) throw new Error();
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return await res.json();
-  } catch {
+  } catch (error) {
+    fallbackToSample(error, 'getSensorHistory');
     // Generate realistic mock time-series data
     const points: DataPoint[] = [];
     const now = Date.now();
@@ -353,9 +398,10 @@ export async function getSensorHistory(sensorId: string) {
 export async function getSensorAnalytics(sensorId: string) {
   try {
     const res = await apiFetch(`/api/sensor/${encodeURIComponent(sensorId)}/analytics`);
-    if (!res.ok) throw new Error();
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return await res.json();
-  } catch {
+  } catch (error) {
+    fallbackToSample(error, 'getSensorAnalytics');
     return {
       sensor: sensorId,
       stats: { mean: 71.4, std_dev: 3.2, min: 62.1, max: 89.3, count: 4821 },
@@ -367,10 +413,10 @@ export async function getSensorAnalytics(sensorId: string) {
 export async function simulateSensor(sensorId: string) {
   try {
     const res = await apiFetch(`/api/sensor/${encodeURIComponent(sensorId)}/simulate?count=8`, { method: 'POST' });
-    if (!res.ok) throw new Error();
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return await res.json();
-  } catch {
-    return { status: 'simulated', sensor: sensorId, count: 8 };
+  } catch (error) {
+    throw toUserFacingError(error);
   }
 }
 
@@ -381,10 +427,10 @@ export async function writeSensor(sensorId: string, value: number) {
       headers: { 'Content-Type': 'text/plain' },
       body: String(value),
     });
-    if (!res.ok) throw new Error();
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return await res.json();
-  } catch {
-    return { status: 'written', sensor: sensorId, value };
+  } catch (error) {
+    throw toUserFacingError(error);
   }
 }
 
@@ -393,9 +439,10 @@ export async function writeSensor(sensorId: string, value: number) {
 export async function getMeshTopology() {
   try {
     const res = await apiFetch('/api/mesh/topology');
-    if (!res.ok) throw new Error();
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return await res.json();
-  } catch {
+  } catch (error) {
+    fallbackToSample(error, 'getMeshTopology');
     return {
       local_node: { id: 'vigil-node-01', address: '127.0.0.1:8080', last_seen: new Date().toISOString() },
       peers: [
@@ -412,10 +459,11 @@ export async function exportCsv(filters?: Record<string, string>) {
   try {
     const qs = filters ? '?' + new URLSearchParams(filters).toString() : '';
     const res = await apiFetch('/api/incidents/export/csv' + qs);
-    if (!res.ok) throw new Error();
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const blob = await res.blob();
     downloadBlob(blob, 'vigil-incidents.csv');
-  } catch {
+  } catch (error) {
+    fallbackToSample(error, 'exportCsv');
     const csv = 'id,title,severity,status,machine_id,opened_at\n' +
       MOCK_INCIDENTS.map(i => `${i.id},${i.title},${i.severity},${i.status},${i.machine_id || ''},${i.opened_at}`).join('\n');
     downloadBlob(new Blob([csv], { type: 'text/csv' }), 'vigil-incidents.csv');
@@ -425,10 +473,11 @@ export async function exportCsv(filters?: Record<string, string>) {
 export async function exportIncidentJson(id: string) {
   try {
     const res = await apiFetch(`/api/incidents/${id}/export/json`);
-    if (!res.ok) throw new Error();
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const blob = await res.blob();
     downloadBlob(blob, `incident-${id}.json`);
-  } catch {
+  } catch (error) {
+    fallbackToSample(error, 'exportIncidentJson');
     const detail = await getIncident(id);
     const blob = new Blob([JSON.stringify(detail, null, 2)], { type: 'application/json' });
     downloadBlob(blob, `incident-${id}.json`);
@@ -438,10 +487,11 @@ export async function exportIncidentJson(id: string) {
 export async function exportIncidentPdf(id: string) {
   try {
     const res = await apiFetch(`/api/incidents/${id}/export/pdf`);
-    if (!res.ok) throw new Error();
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const blob = await res.blob();
     downloadBlob(blob, `incident-${id}.pdf`);
-  } catch {
+  } catch (error) {
+    fallbackToSample(error, 'exportIncidentPdf');
     alert('PDF export requires backend PDF generation. Using JSON fallback.');
     await exportIncidentJson(id);
   }
@@ -461,9 +511,10 @@ function downloadBlob(blob: Blob, filename: string) {
 export async function getSlackStatus() {
   try {
     const res = await apiFetch('/api/integrations/slack');
-    if (!res.ok) throw new Error();
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return await res.json();
-  } catch {
+  } catch (error) {
+    fallbackToSample(error, 'getSlackStatus');
     return { configured: false };
   }
 }
@@ -474,20 +525,20 @@ export async function saveSlackWebhook(url: string) {
       method: 'PUT',
       body: JSON.stringify({ webhook_url: url || null }),
     });
-    if (!res.ok) throw new Error();
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return await res.json();
-  } catch {
-    return { status: 'ok' };
+  } catch (error) {
+    throw toUserFacingError(error);
   }
 }
 
 export async function testSlackWebhook() {
   try {
     const res = await apiFetch('/api/integrations/slack/test', { method: 'POST', body: '{}' });
-    if (!res.ok) throw new Error();
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return await res.json();
-  } catch {
-    return { status: 'ok', message: 'Test message sent (mock)' };
+  } catch (error) {
+    throw toUserFacingError(error);
   }
 }
 
@@ -496,9 +547,10 @@ export async function testSlackWebhook() {
 export async function getLineOee(lineId: string) {
   try {
     const res = await apiFetch(`/api/line/${encodeURIComponent(lineId)}/oee`);
-    if (!res.ok) throw new Error();
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return await res.json();
-  } catch {
+  } catch (error) {
+    fallbackToSample(error, 'getLineOee');
     // Offline fallback data
     return {
       line: lineId,
@@ -535,9 +587,10 @@ export interface DashboardSummary {
 export async function getDashboardSummary(): Promise<DashboardSummary> {
   try {
     const res = await apiFetch('/api/dashboard/summary');
-    if (!res.ok) throw new Error();
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return await res.json();
-  } catch {
+  } catch (error) {
+    fallbackToSample(error, 'getDashboardSummary');
     // Offline fallback data
     return {
       incidents: MOCK_INCIDENTS,

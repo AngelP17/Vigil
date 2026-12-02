@@ -1,170 +1,111 @@
 # Vigil
 
-**Operational Incident Intelligence Platform**
+**Local-first incident intelligence for manufacturing lines.** Vigil ingests noisy machine logs, maintenance tickets and operator notes, detects explainable incidents, records what operators did about them, and lets anyone re-verify the evidence behind each decision.
 
-Evolved from ForgeMesh distributed industrial historian into a closed-loop decision system with explainable incidents, operator actions, and Merkle-DAG-backed replay.
-
-*Screenshot is a headless Chromium capture of `/` only (not your IDE). Regenerate with [`demo/screenshots/capture-landing.mjs`](demo/screenshots/capture-landing.mjs) while the daemon is running (`cargo run -p vigil-cli -- daemon --port 8080`). If GitHub still shows an old picture, hard-refresh the README or wait for CDN cache — the asset file is `docs/readme-vigil-landing.png`.*
-
-[![Rust](https://img.shields.io/badge/Rust-1.75+-orange.svg)](https://rust-lang.org)
+[![CI](https://github.com/AngelP17/Vigil/actions/workflows/ci.yml/badge.svg)](https://github.com/AngelP17/Vigil/actions/workflows/ci.yml)
+[![MSRV](https://img.shields.io/badge/rust-1.89%2B-orange.svg)](Cargo.toml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![CI](https://github.com/AngelP17/ForgeMesh/actions/workflows/ci.yml/badge.svg)](https://github.com/AngelP17/ForgeMesh/actions)
 
-*CI badge targets the default remote for this project (`AngelP17/ForgeMesh`). If you fork, point the badge at your repo.*
+**Maturity: working prototype.** Everything below runs locally against generated demo data. It has not been deployed on a real plant network. See [Limitations](#limitations).
 
-## Problem
+![Vigil incident detail with replay verification](demo/screenshots/incident-detail.png)
 
-Shift supervisors lose time hunting across siloed machine logs, maintenance records, and operator notes. Raw anomalies are not enough. Teams need explainable incidents, recommended actions, and trustworthy replay of why a system made a decision.
+## Quickstart
 
-## Solution
+Requires Rust 1.89+ and SQLite.
 
-Vigil ingests noisy multi-source manufacturing data, detects explainable incidents, recommends next actions, records operator decisions, and preserves Merkle-DAG-backed replay for integrity and trust.
+```bash
+git clone https://github.com/AngelP17/Vigil && cd Vigil
+cargo run -p vigil-cli -- daemon --port 8080   # seeds demo data, runs detection, serves the UI
+```
 
-**Zero recurring cost (product goal):** the default path is self-hosted on your hardware—no required SaaS, cloud database, LLM API, or subscription. Optional hooks (e.g. Slack incoming webhooks) are add-ons and never required for incidents, detection, replay, or the dashboard.
+Open http://localhost:8080. Or with Docker: `docker compose up --build`.
 
-## Workflow
+## Proof
 
-`Ingest → Detect → Explain → Recommend → Act → Replay`
+One command runs every core claim end to end in a throwaway workspace and writes a PASS/FAIL verdict per claim:
 
-## Why This Matters in High-Stakes Operations
+```bash
+cargo run -p vigil-cli -- proof          # writes artifacts/latest/proof.json, exits non-zero on any FAIL
+```
 
-- local-first operation for degraded or partitioned industrial networks, with **$0 recurring vendor cost** on the core hot path (see Solution above)
-- human-in-the-loop action handling instead of black-box anomaly dashboards
-- replayable incident reasoning with Merkle-backed integrity verification
-- production-minded persistence split: Sled for telemetry, SQLite for operational workflow state
+Real output from this repository:
 
-## Key Features
+```text
+PASS detection: 7 incidents from 182 events, 1 rejected as invalid; all of temp_spike, vibration_anomaly, multi_machine_cascade present
+PASS replay_verifies: 7 of 7 replays verified
+PASS replay_detects_tampering: edited incident 95a4794b-... failed; 6 untouched incidents still verified
+PASS telemetry_chains_verify: 6 sensors, 182 records verified
+PASS telemetry_detects_tampering: edited a record in georgia-line2-temp; verifier reported: Corruption detected at hash e9a9d84c...
+PASS mesh_announcements: both nodes listed each other after 26 ms
+```
 
-- Three v1 incident patterns: `temp_spike`, `vibration_anomaly`, `multi_machine_cascade`
-- Three data sources: machine logs, maintenance tickets, operator notes
-- **Five** operator actions: acknowledge, assign maintenance, reroute, override, resolve
-- **Elite React Frontend:** Vite + React + TypeScript + Tailwind CSS with GSAP motion, gapless bento grids, and amber-accented industrial design
-- **Operations Workbench:** Incident queue, live triage stream, detail view with replay, sensor trends (Chart.js), mesh topology, and Slack integration
-- **Merkle-Backed Replay:** Cryptographic verification with proof arrays and tamper-evident audit trails
-- Read-first incident copilot for summary, explanation, handoff, and bounded Q&A
-- Local demo seeding with nulls, duplicates, delays, out-of-order events, and conflicting notes
-- Zero recurring cost: self-hosted, no required SaaS or cloud subscriptions
+CI runs the proof on every push and pull request and uploads `proof.json` as a build artifact. Every public claim is mapped to its evidence in [docs/CLAIMS.md](docs/CLAIMS.md).
+
+## What it does
+
+`Ingest -> Detect -> Explain -> Recommend -> Act -> Replay`
+
+- **Three incident rules:** `temp_spike`, `vibration_anomaly` and `multi_machine_cascade` ([rules.rs](crates/vigil-core/src/rules.rs)).
+- **Three messy sources:** machine logs, maintenance tickets and operator notes. Demo data deliberately includes nulls, duplicates, delayed and out-of-order readings, and notes that conflict with telemetry ([simulation.rs](crates/vigil-core/src/simulation.rs)).
+- **Five operator actions:** acknowledge, assign maintenance, reroute, override and resolve, each recorded with who and when ([actions.rs](crates/vigil-core/src/actions.rs)).
+- **Verifiable replay:** every replay recomputes each audit entry's Merkle root and reports edits ([details](#integrity-and-replay)).
+- **Hash-chained telemetry:** each sensor reading is SHA3-256 hashed together with its parent's hash ([types.rs](crates/vigil-core/src/types.rs)).
+- **Read-first copilot:** summaries, explanations and shift handoffs grounded in incident data. It never takes operator actions; its answers are written to the audit log and verified on replay.
+- **Plant mesh:** nodes announce their telemetry root to each other over HTTP so each site can see which peers are online and whether they hold the same data.
+- **No required cloud services:** no SaaS, cloud database or LLM API. Slack alerts are optional.
+
+## Screenshots
+
+All captured from a live two-node run by [`demo/screenshots/capture-all.mjs`](demo/screenshots/capture-all.mjs), which refuses to capture if the UI is showing sample data.
+
+| Triage queue | Mesh with a second plant |
+|---|---|
+| ![Incident triage queue](demo/screenshots/incident-list.png) | ![Two-node mesh](demo/screenshots/mesh-topology.png) |
+| **Sensor trends** | **Telemetry health** |
+| ![Sensor trends](demo/screenshots/sensor-trends.png) | ![Health](demo/screenshots/health-card.png) |
 
 ## Architecture
 
 ```mermaid
 flowchart LR
     subgraph Sources
-        PLC[Machine PLC Logs]
-        Tickets[Maintenance Tickets]
-        Notes[Operator Notes]
+        Logs[Machine logs]
+        Tickets[Maintenance tickets]
+        Notes[Operator notes]
     end
-
-    subgraph Vigil
-        Ingest[Ingest Layer]
-        Detect[Detection Engine]
-        SQLite[(SQLite Incident Store)]
-        Sled[(Sled Merkle DAG)]
-        Replay[Merkle Replay + Proof]
-        WS[WebSocket Bus]
+    subgraph Node[Vigil node]
+        Ingest[Ingest + validation]
+        Sled[(Sled: hash-chained telemetry)]
+        Detect[Rule engine]
+        SQLite[(SQLite: incidents, actions, audit log)]
+        Replay[Replay verifier]
+        API[Axum API + WebSocket]
     end
+    Peer[Other Vigil node]
+    UI[React workbench]
 
-    subgraph Frontend
-        Landing[Vite React Landing]
-        Dashboard[Operations Workbench]
-        Charts[Chart.js Sensors]
-    end
-
-    PLC --> Ingest
-    Tickets --> Ingest
-    Notes --> Ingest
-    Ingest --> Detect
+    Logs --> Ingest
+    Ingest --> Sled
+    Ingest --> SQLite
+    Tickets --> SQLite
+    Notes --> SQLite
+    Sled --> Detect
+    SQLite --> Detect
     Detect --> SQLite
-    Detect --> Sled
-    Detect --> Replay
-    Detect --> WS
-    SQLite --> Dashboard
-    Sled --> Dashboard
-    Replay --> Dashboard
-    WS --> Dashboard
+    SQLite --> Replay
+    Replay --> API
+    SQLite --> API
+    Sled --> API
+    API <--> Peer
+    API --> UI
 ```
 
-**Stack:**
-- **Backend:** Rust, Axum, SQLite, Sled, Merkle-DAG
-- **Frontend:** Vite, React, TypeScript, Tailwind CSS, Chart.js, GSAP
-- **Network:** WebSocket live updates, optional p2p gossip mesh
-- **Integrity:** SHA3-256 telemetry chains, Merkle proof verification
+- **Backend:** Rust, Axum, Sled for telemetry chains, SQLite (sqlx) for operational state.
+- **Frontend:** Vite, React, TypeScript, Tailwind CSS, Chart.js, served by the same binary.
+- Telemetry chains live in Sled; raw events, tickets, notes, incidents, actions and the audit log live in SQLite.
 
-## Quick Start
-
-```bash
-cargo build
-
-# Seed noisy data and create incidents
-cargo run -p vigil-cli -- seed-demo
-cargo run -p vigil-cli -- detect
-
-# Launch Vigil
-cargo run -p vigil-cli -- daemon --port 8080
-```
-
-Open `http://localhost:8080`.
-
-Useful commands:
-
-```bash
-# Backend verification
-cargo check --all-features
-cargo test --workspace
-
-# Verify telemetry chain integrity
-cargo run -p vigil-cli -- verify -s ontario-line1-temp
-
-# Export sample data again
-./scripts/seed_demo_data.sh
-
-# Run the full local demo flow
-./scripts/run_demo_flow.sh
-```
-
-## API
-
-```text
-GET  /api/dashboard/summary
-GET  /api/incidents
-GET  /api/incidents?severity=&status=&machine=&q=&from=&to=&tenant_id=
-GET  /api/incidents/export/csv
-GET  /api/incidents/:id
-GET  /api/incidents/:id/export/json
-GET  /api/incidents/:id/export/pdf
-GET  /api/incidents/:id/report
-GET  /api/incidents/:id/notify/mailto
-GET  /api/mesh/topology
-POST /api/export/:id
-GET  /api/export/:id/car
-GET  /api/integrations/slack
-PUT  /api/integrations/slack
-POST /api/integrations/slack/test
-POST /api/incidents/:id/copilot
-GET  /api/incidents/:id/replay
-POST /api/incidents/:id/actions
-POST /api/auth/login
-POST /api/auth/logout
-GET  /api/auth/me
-GET  /api/health
-GET  /api/status
-GET  /api/copilot/status
-POST /api/detection/run
-GET  /api/sensors
-GET  /api/sensor/:id/history
-GET  /api/sensor/:id/analytics
-```
-
-Environment (optional):
-
-- `VIGIL_REQUIRE_AUTH=true` — require `Authorization: Bearer <token>` on write/simulation/detection/actions/copilot/reorder
-- `VIGIL_ENFORCE_TENANT_SCOPE=true` — when set, signed-in operators with role `operator` (not `supervisor` / `admin`) only see incidents matching their `tenant_id` (CSV/list/detail/replay/exports respect the same rule)
-- `VIGIL_SLACK_WEBHOOK_URL` — Slack incoming webhook for **critical** incidents after detection (optional; dashboard **System Health** can also persist a URL in SQLite via `PUT /api/integrations/slack`, `admin`/`supervisor` only — env wins on restart if set)
-
-Default operator (first database init): username `operator`, password `vigil`. Create more with  
-`cargo run -p vigil-cli -- create-user --username alice --password '...' --role supervisor`.
-
-## Integrity and Replay
+## Integrity and replay
 
 Each incident stores:
 
@@ -192,7 +133,19 @@ Every replay recomputes the Merkle root of each stored audit entry (detection ti
 
 Copilot responses are also written into replay as read-only audit entries.
 
-## Read-First Copilot
+
+## Plant mesh
+
+Point each node at its peers:
+
+```bash
+vigil --db-path ./plant-a daemon --port 8080 --peer http://10.0.0.6:8080
+vigil --db-path ./plant-b daemon --port 8080 --peer http://10.0.0.5:8080
+```
+
+Every `--announce-interval-secs` (default 10) a node sends its node id and a Merkle root over every sensor's latest chain hash to each peer. `GET /api/mesh/topology` then lists peers, when they were last seen and their root, so an operator can tell which plants are online and whether two nodes hold identical telemetry. Set `VIGIL_MESH_TOKEN` on every node to reject announcements from anything else. The mesh shares roots, not data: it does not replicate telemetry between nodes.
+
+## Read-first copilot
 
 The copilot is intentionally narrow:
 
@@ -201,44 +154,78 @@ The copilot is intentionally narrow:
 - prepares a shift handoff note
 - answers bounded read-only questions grounded in incident, replay, health, and telemetry context
 
-It does not execute actions or change state. The implementation details and 30-day rollout are documented in [docs/vigil-agent.md](docs/vigil-agent.md) (paths in this README are repo-relative to the workspace root).
+It does not execute operator actions. Each answer is stored as an audit entry so replay can verify it later. Implementation details are in [docs/vigil-agent.md](docs/vigil-agent.md).
 
-## Demo Assets
 
-- script: [demo/demo_script.md](demo/demo_script.md)
-- scenario: [demo/demo_scenario.md](demo/demo_scenario.md)
-- screenshots directory: [demo/screenshots/README.md](demo/screenshots/README.md)
-- regenerate PNGs (requires a running daemon and [Playwright](https://playwright.dev/)):  
-  `cd demo/screenshots && npm install && npx playwright install chromium && node capture-all.mjs`  
-  (with `cargo run -p vigil-cli -- daemon --port 8080` in another terminal)
+## API
 
-### Frontend Development
-
-The React frontend lives in `apps/web/`:
-
-```bash
-cd apps/web
-npm install
-npm run dev      # Vite dev server
-npm run lint     # ESLint
-npm run build    # Production build → dist/
+```text
+GET  /api/dashboard/summary
+GET  /api/incidents
+GET  /api/incidents?severity=&status=&machine=&q=&from=&to=&tenant_id=
+GET  /api/incidents/export/csv
+GET  /api/incidents/:id
+GET  /api/incidents/:id/export/json
+GET  /api/incidents/:id/export/pdf
+GET  /api/incidents/:id/report
+GET  /api/incidents/:id/notify/mailto
+GET  /api/mesh/topology
+POST /api/mesh/gossip
+POST /api/export/:id
+GET  /api/export/:id/car
+GET  /api/integrations/slack
+PUT  /api/integrations/slack
+POST /api/integrations/slack/test
+POST /api/incidents/:id/copilot
+GET  /api/incidents/:id/replay
+POST /api/incidents/:id/actions
+POST /api/auth/login
+POST /api/auth/logout
+GET  /api/auth/me
+GET  /api/health
+GET  /api/status
+GET  /api/copilot/status
+POST /api/detection/run
+GET  /api/sensors
+GET  /api/sensor/:id/history
+GET  /api/sensor/:id/analytics
 ```
 
-Built assets are copied to `crates/vigil-web/static/` and served by Axum.
+Environment (optional):
 
-### Screenshots
+- `VIGIL_REQUIRE_AUTH=true` : require `Authorization: Bearer <token>` on write/simulation/detection/actions/copilot/reorder
+- `VIGIL_ENFORCE_TENANT_SCOPE=true` : when set, signed-in operators with role `operator` (not `supervisor` / `admin`) only see incidents matching their `tenant_id` (CSV/list/detail/replay/exports respect the same rule)
+- `VIGIL_MESH_TOKEN` : shared secret peers send as `X-Vigil-Mesh-Token` on `POST /api/mesh/gossip`. Required when `VIGIL_REQUIRE_AUTH=true`; without it the mesh endpoint rejects every announcement.
+- `VIGIL_SLACK_WEBHOOK_URL` : Slack incoming webhook for **critical** incidents after detection (optional; dashboard **System Health** can also persist a URL in SQLite via `PUT /api/integrations/slack`, `admin`/`supervisor` only : env wins on restart if set)
 
-![Vigil Landing Page](docs/readme-vigil-landing.png)
-![Incident list and dashboard](demo/screenshots/incident-list.png)
-![Incident detail](demo/screenshots/incident-detail.png)
-![Health card](demo/screenshots/health-card.png)
-![Sensor trends (Chart.js)](demo/screenshots/sensor-trends.png)
-![Mesh topology](demo/screenshots/mesh-topology.png)
+Default operator (first database init): username `operator`, password `vigil`. Create more with  
+`cargo run -p vigil-cli -- create-user --username alice --password '...' --role supervisor`.
 
-## Why Vigil Fits High-Stakes Ops Roles
 
-- end-to-end ownership of an operational incident workflow
-- explainable decision support under messy, conflicting data
-- human-in-the-loop actions with status transitions and audit history
-- cryptographic auditability and replay surfaced directly in product UX
-- modular Rust backend design with clear storage, API, and workflow boundaries
+## Benchmarks
+
+`scripts/bench.sh` builds a release binary and measures chain writes and full-chain verification, recording hardware and toolchain with the raw output in [benchmarks/results/](benchmarks/results/).
+
+| Records | Write throughput | Full-chain verify |
+|---|---|---|
+| 10,000 | 34,167 writes/s | 0.048 s |
+| 100,000 | 32,661 writes/s | 0.590 s |
+
+Measured on a 2 vCPU Intel Xeon @ 2.30GHz cloud VM, Linux, rustc 1.97.0. Single-writer, single sensor, Sled default settings. Your numbers will differ; rerun the script.
+
+## Limitations
+
+- Demo data only. No real PLC or historian integration has been tested.
+- Replay verification detects edits to stored evidence. Someone with write access to the SQLite file can rewrite an entry and its stored root together, and that is not detected.
+- `vigil verify` walks a sensor chain from the latest stored record. If the newest records are deleted and the head pointer is moved back, the shorter chain still verifies ([issue #7](https://github.com/AngelP17/Vigil/issues/7)).
+- The mesh exchanges roots only and does not replicate or reconcile telemetry. The CRDT and CAR export code in `vigil-p2p` and `vigil-sync` is not wired into live sync.
+- Auth and tenant scoping (`VIGIL_REQUIRE_AUTH`, `VIGIL_ENFORCE_TENANT_SCOPE`) exist but are not covered by automated tests yet.
+- Default credentials are `operator` / `vigil`. Change them before exposing a node to a network.
+
+## Contributing
+
+Contributions are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md) and the [good first issues](https://github.com/AngelP17/Vigil/issues?q=is%3Aopen+label%3A%22good+first+issue%22).
+
+## License
+
+MIT

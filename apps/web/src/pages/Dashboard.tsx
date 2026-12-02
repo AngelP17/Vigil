@@ -39,6 +39,7 @@ function LoginBar({ onRefresh }: { onRefresh: () => void }) {
   const [user, setUser] = useState('')
   const [pass, setPass] = useState('')
   const [me, setMe] = useState<{ username?: string; role?: string } | null>(null)
+  const [loginError, setLoginError] = useState('')
   const [, startTransition] = useTransition()
 
   const refreshMe = useCallback(async () => {
@@ -53,7 +54,14 @@ function LoginBar({ onRefresh }: { onRefresh: () => void }) {
   useEffect(() => { refreshMe() }, [refreshMe])
 
   async function doLogin() {
-    await api.login(user || 'operator', pass || 'vigil')
+    setLoginError('')
+    try {
+      await api.login(user || 'operator', pass || 'vigil')
+    } catch (e: unknown) {
+      const message = e instanceof Error ? e.message : String(e)
+      setLoginError(message === 'HTTP 401' ? 'Wrong username or password.' : `Sign in failed: ${message}`)
+      return
+    }
     setUser('')
     setPass('')
     await refreshMe()
@@ -86,6 +94,7 @@ function LoginBar({ onRefresh }: { onRefresh: () => void }) {
           <ActionButton onClick={doLogin} className="py-1">
             <LogIn size={11} /> Sign in
           </ActionButton>
+          {loginError && <span role="alert" className="text-[10px] text-red-400">{loginError}</span>}
         </>
       ) : (
         <span className="text-[10px] text-[var(--vigil-muted)] font-mono">{me.username} · {me.role}</span>
@@ -305,6 +314,7 @@ function IncidentListView({ onSelect }: { onSelect: (id: string) => void }) {
 function IncidentDetailView({ id, onBack }: { id: string; onBack: () => void }) {
   const [detail, setDetail] = useState<api.IncidentDetail | null>(null)
   const [replay, setReplay] = useState<Record<string, unknown> | null>(null)
+  const [loadError, setLoadError] = useState('')
   const [copilotMode, setCopilotMode] = useState('summary')
   const [copilotResponse, setCopilotResponse] = useState('')
   const [copilotLoading, setCopilotLoading] = useState(false)
@@ -318,11 +328,15 @@ function IncidentDetailView({ id, onBack }: { id: string; onBack: () => void }) 
       const d = await api.getIncident(id)
       const r = await api.getReplay(id)
       startTransition(() => {
+        setLoadError('')
         setDetail(d)
         setReplay(r)
       })
-    } catch {
-      // Handled gracefully via local fallback structures inside API client
+    } catch (e: unknown) {
+      const message = e instanceof Error ? e.message : String(e)
+      startTransition(() => {
+        setLoadError(message === 'HTTP 404' ? `Incident ${id} was not found.` : `Could not load incident ${id}: ${message}`)
+      })
     }
   }, [id])
 
@@ -358,6 +372,15 @@ function IncidentDetailView({ id, onBack }: { id: string; onBack: () => void }) 
       }
     }
     setActionLoading(false)
+  }
+
+  if (loadError) {
+    return (
+      <div className="flex flex-col gap-4 py-8" role="alert">
+        <p className="text-sm text-[var(--vigil-muted)]">{loadError}</p>
+        <button type="button" onClick={onBack} className="self-start text-sm underline">Return to queue</button>
+      </div>
+    )
   }
 
   if (!detail) {
