@@ -219,7 +219,7 @@ Measured on a 2 vCPU Intel Xeon @ 2.30GHz cloud VM, Linux, rustc 1.97.0. Single-
 - Replay verification detects edits to stored evidence. Someone with write access to the SQLite file can rewrite an entry and its stored root together, and that is not detected.
 - `vigil verify` walks a sensor chain from the latest stored record. If the newest records are deleted and the head pointer is moved back, the shorter chain still verifies ([issue #7](https://github.com/AngelP17/Vigil/issues/7)).
 - The mesh exchanges roots only and does not replicate or reconcile telemetry. The CRDT and CAR export code in `vigil-p2p` and `vigil-sync` is not wired into live sync.
-- Auth and tenant scoping (`VIGIL_REQUIRE_AUTH`, `VIGIL_ENFORCE_TENANT_SCOPE`) exist but are not covered by automated tests yet.
+- Router tests cover authenticated operator actions and tenant-scoped list, detail and actions. Other route and role combinations have not been exhaustively tested.
 - Default credentials are `operator` / `vigil`. Change them before exposing a node to a network.
 
 ## Contributing
