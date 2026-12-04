@@ -1,8 +1,8 @@
 pub mod actions;
 pub mod analytics;
 pub mod audit;
-pub mod checkpoint;
 pub mod auth;
+pub mod checkpoint;
 pub mod copilot;
 pub mod db;
 pub mod export;
