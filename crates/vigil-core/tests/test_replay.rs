@@ -123,3 +123,39 @@ async fn incident_without_audit_records_is_not_reported_as_verified() -> anyhow:
     assert_eq!(replay["verification"], "No audit records to verify");
     Ok(())
 }
+
+#[tokio::test]
+async fn malformed_snapshot_fails_replay_verification() -> anyhow::Result<()> {
+    let (_dir, pool, incident_id) = replay_fixture().await?;
+    let (audit_id,): (String,) = sqlx::query_as(
+        "SELECT id FROM decision_audit_log WHERE incident_id = ?1 AND stage = 'detect' LIMIT 1",
+    )
+    .bind(&incident_id)
+    .fetch_one(&pool)
+    .await?;
+    sqlx::query("UPDATE decision_audit_log SET inputs_snapshot_json = ?1 WHERE id = ?2")
+        .bind("{malformed")
+        .bind(&audit_id)
+        .execute(&pool)
+        .await?;
+    let replay = get_replay(&pool, &incident_id).await?;
+    assert_eq!(replay["verification"], "Merkle verification failed");
+    assert!(replay["failed_entries"]
+        .as_array()
+        .expect("failed entries")
+        .contains(&serde_json::json!(audit_id)));
+    Ok(())
+}
+
+#[tokio::test]
+async fn missing_root_fails_replay_verification() -> anyhow::Result<()> {
+    let (_dir, pool, incident_id) = replay_fixture().await?;
+    sqlx::query("UPDATE decision_audit_log SET merkle_root = '' WHERE incident_id = ?1")
+        .bind(&incident_id)
+        .execute(&pool)
+        .await?;
+    let replay = get_replay(&pool, &incident_id).await?;
+    assert_eq!(replay["verification"], "Merkle verification failed");
+    assert_eq!(replay["verified_entries"], 0);
+    Ok(())
+}
