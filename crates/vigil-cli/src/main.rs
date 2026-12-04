@@ -1,9 +1,12 @@
-use anyhow::Result;
+use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
+use std::io::Write;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 use tokio::sync::Mutex;
 use tracing::info;
+use vigil_core::checkpoint::{IncidentCheckpoint, TelemetryCheckpoint};
 use vigil_core::merkle;
 use vigil_core::store::ForgeStore;
 use vigil_core::{init_sqlite_pool, run_incident_pipeline};
@@ -43,6 +46,30 @@ enum Commands {
     Verify {
         #[arg(short, long)]
         sensor: String,
+        /// Independently retained telemetry checkpoint
+        #[arg(long)]
+        checkpoint: Option<PathBuf>,
+    },
+    /// Capture a verified sensor prefix for independent retention
+    CheckpointTelemetry {
+        #[arg(short, long)]
+        sensor: String,
+        #[arg(short, long)]
+        output: PathBuf,
+    },
+    /// Capture audit and action rows from a known-good incident database
+    CheckpointIncident {
+        #[arg(short, long)]
+        incident: String,
+        #[arg(short, long)]
+        output: PathBuf,
+    },
+    /// Compare an incident database with an independently retained checkpoint
+    VerifyIncident {
+        #[arg(short, long)]
+        incident: String,
+        #[arg(long)]
+        checkpoint: PathBuf,
     },
     Bench {
         #[arg(long, default_value_t = 10000)]
@@ -102,10 +129,35 @@ enum Commands {
     },
 }
 
+fn write_checkpoint(output: &Path, contents: &[u8]) -> Result<()> {
+    let mut file = std::fs::OpenOptions::new()
+        .create_new(true)
+        .write(true)
+        .open(output)
+        .with_context(|| format!("create checkpoint {}", output.display()))?;
+    file.write_all(contents)?;
+    file.write_all(b"\n")?;
+    file.sync_all()?;
+    Ok(())
+}
+
+async fn existing_incident_db(path: &str) -> Result<sqlx::SqlitePool> {
+    let options = sqlx::sqlite::SqliteConnectOptions::new()
+        .filename(path)
+        .read_only(true);
+    Ok(sqlx::sqlite::SqlitePoolOptions::new()
+        .max_connections(1)
+        .connect_with(options)
+        .await?)
+}
+
 #[tokio::main]
 async fn main() -> Result<()> {
     tracing_subscriber::fmt::init();
-    let cli = Cli::parse();
+    run_cli(Cli::parse()).await
+}
+
+async fn run_cli(cli: Cli) -> Result<()> {
     let incident_db = cli
         .incident_db
         .clone()
@@ -117,6 +169,22 @@ async fn main() -> Result<()> {
     }
 
     match cli.command {
+        Commands::CheckpointIncident { incident, output } => {
+            let db = existing_incident_db(&incident_db).await?;
+            let checkpoint = IncidentCheckpoint::capture(&db, &incident).await?;
+            write_checkpoint(&output, &serde_json::to_vec_pretty(&checkpoint)?)?;
+            println!("Captured incident checkpoint for {incident}");
+        }
+        Commands::VerifyIncident {
+            incident,
+            checkpoint,
+        } => {
+            let db = existing_incident_db(&incident_db).await?;
+            let checkpoint: IncidentCheckpoint =
+                serde_json::from_reader(std::fs::File::open(checkpoint)?)?;
+            checkpoint.verify(&db, &incident).await?;
+            println!("Incident evidence matches the checkpoint for {incident}");
+        }
         Commands::Daemon {
             port,
             peers,
@@ -178,7 +246,10 @@ async fn main() -> Result<()> {
         cmd => {
             let store = ForgeStore::new(&cli.db_path)?;
             match cmd {
-                Commands::Daemon { .. } | Commands::Proof { .. } => {
+                Commands::Daemon { .. }
+                | Commands::Proof { .. }
+                | Commands::CheckpointIncident { .. }
+                | Commands::VerifyIncident { .. } => {
                     unreachable!("handled before the store is opened")
                 }
                 Commands::Write { sensor, value } => {
@@ -198,7 +269,24 @@ async fn main() -> Result<()> {
                         );
                     }
                 }
-                Commands::Verify { sensor } => match merkle::verify_chain(&sensor, &store) {
+                Commands::CheckpointTelemetry { sensor, output } => {
+                    let checkpoint = TelemetryCheckpoint::capture(&store, &sensor)?;
+                    write_checkpoint(&output, &serde_json::to_vec_pretty(&checkpoint)?)?;
+                    println!("Captured telemetry checkpoint for {sensor}");
+                }
+                Commands::Verify {
+                    sensor,
+                    checkpoint: Some(checkpoint),
+                } => {
+                    let checkpoint: TelemetryCheckpoint =
+                        serde_json::from_reader(std::fs::File::open(checkpoint)?)?;
+                    let count = checkpoint.verify(&store, &sensor)?;
+                    println!("Verified {count} nodes and the checkpoint for {sensor}");
+                }
+                Commands::Verify {
+                    sensor,
+                    checkpoint: None,
+                } => match merkle::verify_chain(&sensor, &store) {
                     Ok((count, root)) => {
                         println!("✓ Verified {} nodes, root {}...", count, &root[..16])
                     }
@@ -275,4 +363,45 @@ async fn main() -> Result<()> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::ffi::OsString;
+
+    async fn run(dir: &Path, args: &[&str]) -> Result<()> {
+        let mut cli_args = vec![
+            OsString::from("vigil"),
+            OsString::from("--db-path"),
+            dir.as_os_str().to_owned(),
+        ];
+        cli_args.extend(args.iter().map(|arg| OsString::from(*arg)));
+        run_cli(Cli::try_parse_from(cli_args)?).await
+    }
+
+    #[tokio::test]
+    async fn telemetry_checkpoint_cli_detects_incomplete_history() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let original_dir = dir.path().join("original");
+        let incomplete_dir = dir.path().join("incomplete");
+        let checkpoint = dir.path().join("retained.json");
+        let checkpoint_file = checkpoint.to_str().context("test path is not UTF-8")?;
+        {
+            let original = ForgeStore::new(&original_dir)?;
+            let incomplete = ForgeStore::new(&incomplete_dir)?;
+            original.put("press", 10.0, 1)?;
+            original.put("press", 20.0, 2)?;
+            incomplete.put("press", 10.0, 1)?;
+        }
+        let capture = ["checkpoint-telemetry", "-s", "press", "-o", checkpoint_file];
+        run(&original_dir, &capture).await?;
+        assert!(run(&original_dir, &capture).await.is_err());
+
+        run(&incomplete_dir, &["verify", "-s", "press"]).await?;
+        let args = ["verify", "-s", "press", "--checkpoint", checkpoint_file];
+        run(&original_dir, &args).await?;
+        assert!(run(&incomplete_dir, &args).await.is_err());
+        Ok(())
+    }
 }
