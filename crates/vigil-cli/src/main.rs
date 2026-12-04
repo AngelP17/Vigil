@@ -154,7 +154,10 @@ async fn existing_incident_db(path: &str) -> Result<sqlx::SqlitePool> {
 #[tokio::main]
 async fn main() -> Result<()> {
     tracing_subscriber::fmt::init();
-    let cli = Cli::parse();
+    run_cli(Cli::parse()).await
+}
+
+async fn run_cli(cli: Cli) -> Result<()> {
     let incident_db = cli
         .incident_db
         .clone()
@@ -360,4 +363,45 @@ async fn main() -> Result<()> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::ffi::OsString;
+
+    async fn run(dir: &Path, args: &[&str]) -> Result<()> {
+        let mut cli_args = vec![
+            OsString::from("vigil"),
+            OsString::from("--db-path"),
+            dir.as_os_str().to_owned(),
+        ];
+        cli_args.extend(args.iter().map(|arg| OsString::from(*arg)));
+        run_cli(Cli::try_parse_from(cli_args)?).await
+    }
+
+    #[tokio::test]
+    async fn telemetry_checkpoint_cli_detects_incomplete_history() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let original_dir = dir.path().join("original");
+        let incomplete_dir = dir.path().join("incomplete");
+        let checkpoint = dir.path().join("retained.json");
+        let checkpoint_file = checkpoint.to_str().context("test path is not UTF-8")?;
+        {
+            let original = ForgeStore::new(&original_dir)?;
+            let incomplete = ForgeStore::new(&incomplete_dir)?;
+            original.put("press", 10.0, 1)?;
+            original.put("press", 20.0, 2)?;
+            incomplete.put("press", 10.0, 1)?;
+        }
+        let capture = ["checkpoint-telemetry", "-s", "press", "-o", checkpoint_file];
+        run(&original_dir, &capture).await?;
+        assert!(run(&original_dir, &capture).await.is_err());
+
+        run(&incomplete_dir, &["verify", "-s", "press"]).await?;
+        let args = ["verify", "-s", "press", "--checkpoint", checkpoint_file];
+        run(&original_dir, &args).await?;
+        assert!(run(&incomplete_dir, &args).await.is_err());
+        Ok(())
+    }
 }
