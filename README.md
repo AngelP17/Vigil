@@ -131,7 +131,10 @@ Every replay recomputes the Merkle root of each stored audit entry (detection ti
 
 `verified_entries` reports how many entries matched. This detects edits to the evidence or the answer text. It does not protect against someone who can rewrite both the contents and the stored root in the SQLite database, and it does not cover the Sled telemetry chain, which `vigil verify -s <sensor>` checks separately by walking parent hashes from the latest stored record.
 
-Copilot responses are also written into replay as read-only audit entries.
+Copilot responses are also written into replay as read-only audit entries. For
+completeness relative to known-good evidence, use [independently retained
+checkpoints](docs/EVIDENCE_CHECKPOINTS.md). The CLI verifies sensor prefixes or
+exact incident snapshots against a separately trusted checkpoint.
 
 
 ## Plant mesh
@@ -216,8 +219,8 @@ Measured on a 2 vCPU Intel Xeon @ 2.30GHz cloud VM, Linux, rustc 1.97.0. Single-
 ## Limitations
 
 - Demo data only. No real PLC or historian integration has been tested.
-- Replay verification detects edits to stored evidence. Someone with write access to the SQLite file can rewrite an entry and its stored root together, and that is not detected.
-- `vigil verify` walks a sensor chain from the latest stored record. If the newest records are deleted and the head pointer is moved back, the shorter chain still verifies ([issue #7](https://github.com/AngelP17/Vigil/issues/7)).
+- Legacy replay can verify edits within surviving audit rows but cannot establish completeness. The optional incident checkpoint covers the captured audit and operator action rows if independently retained.
+- Without `--checkpoint`, telemetry verification only walks from the current stored head. It cannot detect lost history that is no longer reachable. An independent checkpoint can establish completeness of the captured sensor prefix.
 - The mesh exchanges roots only and does not replicate or reconcile telemetry. The CRDT and CAR export code in `vigil-p2p` and `vigil-sync` is not wired into live sync.
 - Auth and tenant scoping (`VIGIL_REQUIRE_AUTH`, `VIGIL_ENFORCE_TENANT_SCOPE`) exist but are not covered by automated tests yet.
 - Default credentials are `operator` / `vigil`. Change them before exposing a node to a network.
