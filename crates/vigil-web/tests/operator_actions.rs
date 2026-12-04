@@ -46,10 +46,13 @@ async fn operator_actions_are_recorded_under_the_authenticated_tenant() -> anyho
     let dir = tempfile::tempdir()?;
     let store = ForgeStore::new(dir.path().join("sled"))?;
     let db = init_sqlite_pool(dir.path().join("vigil.db")).await?;
+    sqlx::query("INSERT INTO tenants (id, name) VALUES ('plant-a', 'Plant A'), ('plant-b', 'Plant B')")
+        .execute(&db)
+        .await?;
     create_operator(&db, "operator-a", "fixture-password", "operator", "plant-a").await?;
 
     let mut incident = Incident::new(
-        Some("press".to_string()),
+        None,
         "temperature",
         "high",
         "Press",
@@ -59,7 +62,7 @@ async fn operator_actions_are_recorded_under_the_authenticated_tenant() -> anyho
     incident.tenant_id = Some("plant-a".to_string());
     let own_id = create_incident(&db, incident).await?;
     let mut other = Incident::new(
-        Some("filler".to_string()),
+        None,
         "temperature",
         "high",
         "Filler",
