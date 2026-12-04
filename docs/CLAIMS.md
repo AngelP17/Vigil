@@ -35,3 +35,7 @@ make proof          # replay/copilot tests, then `vigil proof`
 | Builds on Rust 1.89+ | `rust-version` in each crate; CI job `msrv` | proven in CI |
 | `docker compose up --build` serves the UI and API | `Dockerfile`; CI job `container-smoke` builds the image, checks health, incidents and the served JS asset, and drives the workbench in a browser (`demo/screenshots/workbench-smoke.mjs`) | proven in CI |
 | Write throughput and verification speed figures in the README | `scripts/bench.sh`; raw output in `benchmarks/results/` | reproducible, hardware-specific |
+
+## Replay trust boundaries
+
+Detection audit roots with a nonempty timeline commit to timeline leaves, not the full surrounding snapshot or decision reasoning. The current Merkle construction duplicates an odd final leaf, so the root alone does not commit to the number of leaves. Verification of surviving rows also cannot establish that a whole row was deleted. Do not treat the existing verdict as authenticated incident completeness. A future versioned evidence envelope must bind the complete canonical record, sequence/count, incident identity and an independently trusted checkpoint; retain an explicit legacy verification mode. The added malformed-snapshot and absent-root tests cover only the existing format's rejection behavior.
