@@ -15,7 +15,7 @@ make proof          # replay/copilot tests, then `vigil proof`
 | Ingests machine logs, maintenance tickets and operator notes | `crates/vigil-core/src/simulation.rs` (`seed_demo_environment`); proof check `detection` | proven |
 | Demo data includes nulls, duplicates, delayed and out-of-order readings, and conflicting notes | `crates/vigil-core/src/simulation.rs` lines with `Value::Null`, `duplicate_marker`, `delay_seconds`, "out of order", "may conflict" | inspected |
 | Invalid events are rejected and counted | `IncidentPipelineSummary.invalid_events`; proof check `detection` reports the count | proven |
-| Five operator actions: acknowledge, assign maintenance, reroute, override, resolve | `crates/vigil-core/src/actions.rs`; `tests/test_actions.rs` covers `resolve` only | partly proven ([issue](https://github.com/AngelP17/Vigil/issues?q=label%3A%22good+first+issue%22)) |
+| Five operator actions: acknowledge, assign maintenance, reroute, override, resolve | `crates/vigil-web/tests/operator_actions.rs`; real action and detail routes verify all five statuses and recorded fields | proven in authenticated router integration |
 | Every replay re-verifies every audit entry (detection timelines and copilot answers) | `crates/vigil-core/src/audit.rs` (`expected_root`, `get_replay`); `tests/test_replay.rs`; proof check `replay_verifies` | proven |
 | Editing stored evidence makes replay fail | `tests/test_replay.rs` (`edited_timeline_fails_replay_verification`, `removed_timeline_entry_fails_replay_verification`); `tests/test_copilot.rs` (`edited_copilot_answer_fails_replay_verification`); proof check `replay_detects_tampering` | proven |
 | An incident with no audit entries is never reported as verified | `tests/test_replay.rs` (`incident_without_audit_records_is_not_reported_as_verified`) | proven |
@@ -29,8 +29,8 @@ make proof          # replay/copilot tests, then `vigil proof`
 | Incident detail shows the detection followed by operator actions in time order | `crates/vigil-web/src/api.rs` (`get_incident_detail`); `crates/vigil-web/tests/incident_detail.rs` | proven |
 | The UI never shows sample data as if it were live | `apps/web/src/lib/api.ts` (`fallbackToSample`, writes throw instead of faking success); `apps/web/src/components/SampleDataBanner.tsx`; `capture-all.mjs` refuses to screenshot sample data | inspected |
 | Copilot never takes operator actions | `crates/vigil-core/src/copilot.rs` has no write path; its answers are only appended to the audit log | inspected |
-| `VIGIL_REQUIRE_AUTH` protects write paths | `crates/vigil-web/src/api.rs` auth checks | inspected, no tests yet ([issue](https://github.com/AngelP17/Vigil/issues?q=label%3A%22good+first+issue%22)) |
-| `VIGIL_ENFORCE_TENANT_SCOPE` limits operators to their tenant | `crates/vigil-core/src/incidents.rs`, `crates/vigil-web/src/api.rs` | inspected, no tests yet |
+| `VIGIL_REQUIRE_AUTH` guards the operator action route | `crates/vigil-web/tests/operator_actions.rs`: no session gets 401, signed-in operator can record actions | proven for this route; other write paths not covered by this test |
+| `VIGIL_ENFORCE_TENANT_SCOPE` scopes signed-in operators on incident list, detail and actions | `crates/vigil-web/tests/operator_actions.rs`: two tenant fixtures, own incident listed, other incident unavailable and unchanged | proven for list/detail/actions with authentication enabled; other surfaces not covered by this test |
 | No required SaaS, cloud database or LLM API | Outbound HTTP exists only for optional Slack webhooks and mesh peers you configure (`reqwest` usage in `crates/vigil-web`) | inspected |
 | Builds on Rust 1.89+ | `rust-version` in each crate; CI job `msrv` | proven in CI |
 | `docker compose up --build` serves the UI and API | `Dockerfile`; CI job `container-smoke` builds the image, checks health, incidents and the served JS asset, and drives the workbench in a browser (`demo/screenshots/workbench-smoke.mjs`) | proven in CI |
