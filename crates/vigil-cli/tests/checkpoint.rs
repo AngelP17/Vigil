@@ -1,9 +1,18 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 use vigil_core::ForgeStore;
 
 fn run(dir: &Path, args: &[&str]) -> anyhow::Result<Output> {
-    Ok(Command::new(env!("CARGO_BIN_EXE_vigil"))
+    let bin = match option_env!("CARGO_BIN_EXE_vigil") {
+        Some(path) => PathBuf::from(path),
+        // Cargo check (also used by Clippy) need not build binary artifacts.
+        None => std::env::current_exe()?
+            .parent()
+            .and_then(Path::parent)
+            .ok_or_else(|| anyhow::anyhow!("cannot locate Cargo build directory"))?
+            .join(format!("vigil{}", std::env::consts::EXE_SUFFIX)),
+    };
+    Ok(Command::new(bin)
         .arg("--db-path")
         .arg(dir)
         .args(args)
