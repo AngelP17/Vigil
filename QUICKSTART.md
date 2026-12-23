@@ -307,7 +307,6 @@ Edit `crates/vigil-core/src/db.rs` to customize health snapshot calculations.
 ## Documentation
 
 - [README.md](README.md) - Main project documentation
-- [VIGIL_IMPLEMENTATION_GUIDE.md](VIGIL_IMPLEMENTATION_GUIDE.md) - Implementation details
 - [ARCHITECTURE.md](ARCHITECTURE.md) - System architecture
 - [demo/demo_script.md](demo/demo_script.md) - Demo walkthrough
 
