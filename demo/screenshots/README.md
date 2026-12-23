@@ -1,15 +1,16 @@
-# Dashboard screenshots (README)
+# Dashboard screenshots
 
-The capture scripts write these PNG files. Only some are committed:
+The scripts in this folder capture the running dashboard. Only `replay-view.png` is committed right now. Run the steps below to create the others.
 
-| File | View |
-|------|------|
-| `../docs/readme-vigil-landing.png` | Marketing landing `/` (see `capture-landing.mjs`) |
-| `incident-list.png` | Incidents (default) |
-| `incident-detail.png` | First incident detail |
-| `replay-view.png` | Replay & audit after “View Replay & Audit Trail” |
-| `health-card.png` | System Health |
-| `sensor-trends.png` | Sensor trends (Chart.js) |
+| File the scripts write | View | Committed |
+|------|------|------|
+| `replay-view.png` | Replay & audit after “View Replay & Audit Trail” | Yes |
+| `incident-list.png` | Incidents (default) | No |
+| `incident-detail.png` | First incident detail | No |
+| `health-card.png` | System Health | No |
+| `sensor-trends.png` | Sensor trends (Chart.js) | No |
+| `mesh-topology.png` | Mesh (`capture-all.mjs` only) | No |
+| `../../docs/readme-vigil-landing.png` | Landing page `/` (`capture-landing.mjs` or `capture-all.mjs`) | No |
 
 ## Regenerate
 
@@ -28,7 +29,7 @@ The capture scripts write these PNG files. Only some are committed:
    VIGIL_BASE_URL=http://127.0.0.1:8080 node capture.mjs
    ```
 
-3. Landing page image for the root README (`docs/readme-vigil-landing.png`):
+3. Landing page image (`docs/readme-vigil-landing.png`):
 
    ```bash
    node capture-landing.mjs
