@@ -8,8 +8,6 @@
 
 **Maturity: working prototype.** Everything below runs locally against generated demo data. It has not been deployed on a real plant network. See [Limitations](#limitations).
 
-![Vigil incident detail with replay verification](demo/screenshots/incident-detail.png)
-
 ## Quickstart
 
 Requires Rust 1.89+ and SQLite.
@@ -36,7 +34,7 @@ PASS detection: 7 incidents from 182 events, 1 rejected as invalid; all of temp_
 PASS replay_verifies: 7 of 7 replays verified
 PASS replay_detects_tampering: edited incident 95a4794b-... failed; 6 untouched incidents still verified
 PASS telemetry_chains_verify: 6 sensors, 182 records verified
-PASS telemetry_detects_tampering: edited a record in georgia-line2-temp; verifier reported: Corruption detected at hash e9a9d84c...
+PASS telemetry_detects_tampering: edited a record in central-line2-temp; verifier reported: Corruption detected at hash e9a9d84c...
 PASS mesh_announcements: both nodes listed each other after 26 ms
 ```
 
@@ -57,13 +55,7 @@ CI runs the proof on every push and pull request and uploads `proof.json` as a b
 
 ## Screenshots
 
-All captured from a live two-node run by [`demo/screenshots/capture-all.mjs`](demo/screenshots/capture-all.mjs), which refuses to capture if the UI is showing sample data.
-
-| Triage queue | Mesh with a second plant |
-|---|---|
-| ![Incident triage queue](demo/screenshots/incident-list.png) | ![Two-node mesh](demo/screenshots/mesh-topology.png) |
-| **Sensor trends** | **Telemetry health** |
-| ![Sensor trends](demo/screenshots/sensor-trends.png) | ![Health](demo/screenshots/health-card.png) |
+With the daemon running, `npm install && npx playwright install chromium && node capture-all.mjs` in [`demo/screenshots/`](demo/screenshots/) captures every view. It refuses to capture if the UI is showing sample data.
 
 ## Architecture
 

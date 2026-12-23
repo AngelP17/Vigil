@@ -482,9 +482,9 @@ nav{position:fixed;top:0;left:0;right:0;z-index:100;padding:20px 0;
         <div class="section-title">Line OEE (<code class="mono">GET /api/line/:id/oee</code>)</div>
         <div class="telemetry-toolbar">
           <select id="oee-line-select" class="mono" style="padding:10px 12px;border-radius:12px;background:rgba(0,0,0,.2);border:1px solid var(--border);color:var(--text)">
-            <option value="ontario-line1">ontario-line1</option>
-            <option value="georgia-line2">georgia-line2</option>
-            <option value="texas-line3">texas-line3</option>
+            <option value="north-line1">north-line1</option>
+            <option value="central-line2">central-line2</option>
+            <option value="south-line3">south-line3</option>
           </select>
           <button type="button" class="nav-btn primary" onclick="loadLineOee()">Load OEE</button>
         </div>
@@ -792,7 +792,7 @@ async function downloadSensorCar() {
 async function loadLineOee() {
   const el = document.getElementById('oee-json');
   const sel = document.getElementById('oee-line-select');
-  const line = sel?.value || 'ontario-line1';
+  const line = sel?.value || 'north-line1';
   if (!el) return;
   try {
     const res = await apiFetch('/api/line/' + encodeURIComponent(line) + '/oee');

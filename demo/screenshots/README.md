@@ -1,6 +1,6 @@
 # Dashboard screenshots (README)
 
-PNG files referenced from the root [README](../../README.md):
+The capture scripts write these PNG files. Only some are committed:
 
 | File | View |
 |------|------|

@@ -2,9 +2,9 @@
 
 The demo environment models three plants:
 
-- `ontario-line1`: temperature drift and cooling fan degradation.
-- `georgia-line2`: vibration escalation and bearing wear.
-- `texas-line3`: cascade pressure from rerouted work and recurring conveyor instability.
+- `north-line1`: temperature drift and cooling fan degradation.
+- `central-line2`: vibration escalation and bearing wear.
+- `south-line3`: cascade pressure from rerouted work and recurring conveyor instability.
 
 Each plant emits:
 

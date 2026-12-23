@@ -7,14 +7,14 @@ fn node(sensor_id: &str, value: f64, ts: u64) -> DataNode {
 #[test]
 fn detects_v1_incident_patterns() {
     let events = vec![
-        node("ontario-line1-temp", 72.0, 1),
-        node("ontario-line1-temp", 74.0, 2),
-        node("ontario-line1-temp", 96.0, 3),
-        node("georgia-line2-vibration", 1.0, 1),
-        node("georgia-line2-vibration", 1.2, 2),
-        node("georgia-line2-vibration", 8.8, 3),
-        node("texas-line3-temp", 98.0, 4),
-        node("texas-line3-vibration", 9.1, 5),
+        node("north-line1-temp", 72.0, 1),
+        node("north-line1-temp", 74.0, 2),
+        node("north-line1-temp", 96.0, 3),
+        node("central-line2-vibration", 1.0, 1),
+        node("central-line2-vibration", 1.2, 2),
+        node("central-line2-vibration", 8.8, 3),
+        node("south-line3-temp", 98.0, 4),
+        node("south-line3-vibration", 9.1, 5),
     ];
 
     let incidents = detect_incidents(&events);

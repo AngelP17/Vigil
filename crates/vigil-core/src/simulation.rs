@@ -119,9 +119,9 @@ impl IndustrialSimulator {
 
 fn machine_catalog() -> [(&'static str, &'static str, &'static str); 3] {
     [
-        ("ontario-line1", "Ontario Press Line 1", "Ontario Plant"),
-        ("georgia-line2", "Georgia Mixer Line 2", "Georgia Plant"),
-        ("texas-line3", "Texas Conveyor Line 3", "Texas Plant"),
+        ("north-line1", "North Press Line 1", "North Plant"),
+        ("central-line2", "Central Mixer Line 2", "Central Plant"),
+        ("south-line3", "South Conveyor Line 3", "South Plant"),
     ]
 }
 

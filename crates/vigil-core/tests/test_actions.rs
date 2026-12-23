@@ -8,7 +8,7 @@ async fn records_operator_actions_and_status_changes() -> anyhow::Result<()> {
     let dir = tempdir()?;
     let pool = init_sqlite_pool(dir.path().join("vigil.db")).await?;
     let incident = Incident::new(
-        Some("georgia-line2".to_string()),
+        Some("central-line2".to_string()),
         "vibration_anomaly",
         "high",
         "Vibration anomaly",

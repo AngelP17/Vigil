@@ -30,10 +30,10 @@ async fn persists_and_updates_incidents() -> anyhow::Result<()> {
     let pool = init_sqlite_pool(dir.path().join("vigil.db")).await?;
 
     let incident = Incident::new(
-        Some("ontario-line1".to_string()),
+        Some("north-line1".to_string()),
         "temp_spike",
         "high",
-        "Temperature spike on ontario-line1",
+        "Temperature spike on north-line1",
         "Cooling path degraded",
         "Dispatch maintenance",
     );
@@ -57,12 +57,10 @@ async fn reorders_incidents_within_the_same_lane_transactionally() -> anyhow::Re
     let dir = tempdir()?;
     let pool = init_sqlite_pool(dir.path().join("vigil.db")).await?;
 
-    let first =
-        create_ranked_incident(&pool, "ontario-line1", "temp_spike", "open", "First").await?;
+    let first = create_ranked_incident(&pool, "north-line1", "temp_spike", "open", "First").await?;
     let second =
-        create_ranked_incident(&pool, "ontario-line1", "temp_spike", "open", "Second").await?;
-    let third =
-        create_ranked_incident(&pool, "ontario-line1", "temp_spike", "open", "Third").await?;
+        create_ranked_incident(&pool, "north-line1", "temp_spike", "open", "Second").await?;
+    let third = create_ranked_incident(&pool, "north-line1", "temp_spike", "open", "Third").await?;
 
     reorder_incident(&pool, &first, 3, None).await?;
 
@@ -92,7 +90,7 @@ async fn moves_incidents_across_lanes_and_compacts_both_sides() -> anyhow::Resul
 
     let open_one = create_ranked_incident(
         &pool,
-        "georgia-line2",
+        "central-line2",
         "vibration_anomaly",
         "open",
         "Open One",
@@ -100,7 +98,7 @@ async fn moves_incidents_across_lanes_and_compacts_both_sides() -> anyhow::Resul
     .await?;
     let open_two = create_ranked_incident(
         &pool,
-        "georgia-line2",
+        "central-line2",
         "vibration_anomaly",
         "open",
         "Open Two",
@@ -108,7 +106,7 @@ async fn moves_incidents_across_lanes_and_compacts_both_sides() -> anyhow::Resul
     .await?;
     let assigned_one = create_ranked_incident(
         &pool,
-        "georgia-line2",
+        "central-line2",
         "vibration_anomaly",
         "assigned",
         "Assigned One",
@@ -116,7 +114,7 @@ async fn moves_incidents_across_lanes_and_compacts_both_sides() -> anyhow::Resul
     .await?;
     let assigned_two = create_ranked_incident(
         &pool,
-        "georgia-line2",
+        "central-line2",
         "vibration_anomaly",
         "assigned",
         "Assigned Two",

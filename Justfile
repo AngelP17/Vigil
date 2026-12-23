@@ -19,9 +19,9 @@ bench: build
 sample: build
     @echo "Phase 1 Validation: Chain Integrity"
     rm -rf ./vigil_data
-    ./target/release/vigil-cli write -s ontario-line1-temp -v 24.5
-    ./target/release/vigil-cli write -s ontario-line1-temp -v 25.0
-    ./target/release/vigil-cli verify -s ontario-line1-temp
+    ./target/release/vigil-cli write -s north-line1-temp -v 24.5
+    ./target/release/vigil-cli write -s north-line1-temp -v 25.0
+    ./target/release/vigil-cli verify -s north-line1-temp
 
 export-test: build
     @echo "Phase 2 Validation: Air-gap Sync"
