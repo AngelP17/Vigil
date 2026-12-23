@@ -1,16 +1,16 @@
 # Dashboard screenshots
 
-The scripts in this folder capture the running dashboard. Only `replay-view.png` is committed right now. Run the steps below to create the others.
+The scripts in this folder capture the running dashboard. Run the steps below to retake the images.
 
-| File the scripts write | View | Committed |
-|------|------|------|
-| `replay-view.png` | Replay & audit after “View Replay & Audit Trail” | Yes |
-| `incident-list.png` | Incidents (default) | No |
-| `incident-detail.png` | First incident detail | No |
-| `health-card.png` | System Health | No |
-| `sensor-trends.png` | Sensor trends (Chart.js) | No |
-| `mesh-topology.png` | Mesh (`capture-all.mjs` only) | No |
-| `../../docs/readme-vigil-landing.png` | Landing page `/` (`capture-landing.mjs` or `capture-all.mjs`) | No |
+| File | View |
+|------|------|
+| `replay-view.png` | Replay & audit after “View Replay & Audit Trail” |
+| `incident-list.png` | Incidents (default) |
+| `incident-detail.png` | First incident detail |
+| `health-card.png` | System Health |
+| `sensor-trends.png` | Sensor trends (Chart.js) |
+| `mesh-topology.png` | Mesh (`capture-all.mjs` only) |
+| `../../docs/readme-vigil-landing.png` | Landing page `/` (`capture-landing.mjs` or `capture-all.mjs`) |
 
 ## Regenerate
 

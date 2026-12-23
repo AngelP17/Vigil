@@ -8,6 +8,8 @@
 
 **Maturity: working prototype.** Everything below runs locally against generated demo data. It has not been deployed on a real plant network. See [Limitations](#limitations).
 
+![Vigil incident detail with replay verification](demo/screenshots/incident-detail.png)
+
 ## Quickstart
 
 Requires Rust 1.89+ and SQLite.
@@ -54,6 +56,14 @@ CI runs the proof on every push and pull request and uploads `proof.json` as a b
 - **No required cloud services:** no SaaS, cloud database or LLM API. Slack alerts are optional.
 
 ## Screenshots
+
+| Triage queue | Mesh, one node running |
+|---|---|
+| ![Incident triage queue](demo/screenshots/incident-list.png) | ![Mesh view with the local node](demo/screenshots/mesh-topology.png) |
+
+| Sensor trends | Telemetry health |
+|---|---|
+| ![Sensor trends](demo/screenshots/sensor-trends.png) | ![Telemetry health](demo/screenshots/health-card.png) |
 
 With the daemon running, `npm install && npx playwright install chromium && node capture-all.mjs` in [`demo/screenshots/`](demo/screenshots/) captures every view. It refuses to capture if the UI is showing sample data.
 
