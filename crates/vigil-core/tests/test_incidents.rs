@@ -57,12 +57,10 @@ async fn reorders_incidents_within_the_same_lane_transactionally() -> anyhow::Re
     let dir = tempdir()?;
     let pool = init_sqlite_pool(dir.path().join("vigil.db")).await?;
 
-    let first =
-        create_ranked_incident(&pool, "north-line1", "temp_spike", "open", "First").await?;
+    let first = create_ranked_incident(&pool, "north-line1", "temp_spike", "open", "First").await?;
     let second =
         create_ranked_incident(&pool, "north-line1", "temp_spike", "open", "Second").await?;
-    let third =
-        create_ranked_incident(&pool, "north-line1", "temp_spike", "open", "Third").await?;
+    let third = create_ranked_incident(&pool, "north-line1", "temp_spike", "open", "Third").await?;
 
     reorder_incident(&pool, &first, 3, None).await?;
 
