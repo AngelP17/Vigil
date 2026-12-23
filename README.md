@@ -32,10 +32,10 @@ Real output from this repository:
 ```text
 PASS detection: 7 incidents from 182 events, 1 rejected as invalid; all of temp_spike, vibration_anomaly, multi_machine_cascade present
 PASS replay_verifies: 7 of 7 replays verified
-PASS replay_detects_tampering: edited incident 95a4794b-... failed; 6 untouched incidents still verified
+PASS replay_detects_tampering: edited incident 6bda359a-... failed; 6 untouched incidents still verified
 PASS telemetry_chains_verify: 6 sensors, 182 records verified
-PASS telemetry_detects_tampering: edited a record in central-line2-temp; verifier reported: Corruption detected at hash e9a9d84c...
-PASS mesh_announcements: both nodes listed each other after 26 ms
+PASS telemetry_detects_tampering: edited a record in central-line2-temp; verifier reported: Corruption detected at hash 5ee1d105...
+PASS mesh_announcements: both nodes listed each other after 25 ms
 ```
 
 CI runs the proof on every push and pull request and uploads `proof.json` as a build artifact. Every public claim is mapped to its evidence in [docs/CLAIMS.md](docs/CLAIMS.md).
