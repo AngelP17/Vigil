@@ -2,7 +2,7 @@
 
 ## Prerequisites
 
-- Rust 1.75+ installed
+- Rust 1.89+ installed
 - SQLite installed (for database)
 
 ## 1. Build the Project
@@ -54,7 +54,7 @@ Open your browser and navigate to:
 ### Dashboard (http://localhost:8080/dashboard)
 
 #### 1. **Incident List View**
-   - Real-time incident cards with severity badges
+   - Incident cards with severity badges
    - Filter by status (open, acknowledged, assigned, resolved)
    - Live incident count in sidebar
    - Click any incident card to view details
@@ -78,11 +78,11 @@ Open your browser and navigate to:
    - All copilot responses are audit-logged
 
 #### 4. **Replay & Audit Trail**
-   - Cryptographic Merkle verification
+   - Merkle root recomputed from the stored entries
    - Complete event timeline
    - Rules fired
    - Reasoning text
-   - Verification badge for tamper-evidence
+   - Verification badge that turns to failed if a stored entry was edited
    - Proof path visualization
 
 #### 5. **System Health & Sensor trends**
@@ -173,7 +173,7 @@ In the dashboard:
 
 ### 4. Verify Integrity
 
-The replay view shows cryptographic verification:
+The replay view shows whether the stored audit entries still match their recorded roots:
 - Merkle root hash
 - Proof path array
 - Verification badge: `Valid Merkle path - data untampered` — same literal as `crates/vigil-core/src/audit.rs` and the replay JSON `verification` field (ASCII hyphen-minus between `path` and `data`)
@@ -194,7 +194,7 @@ The replay view shows cryptographic verification:
 ┌─────────┴────────┐       ┌──────────┴──────────┐
 │  SQLite Database │       │   Sled Merkle-DAG   │
 │  - Incidents     │       │  - Telemetry Chains │
-│  - Audit Logs    │       │  - Immutable Data   │
+│  - Audit Logs    │       │  - Append-only data │
 │  - Actions       │       │  - Verification     │
 └──────────────────┘       └─────────────────────┘
 ```
@@ -217,7 +217,7 @@ Operator Notes─┘                 │                          │
 
 1. **Detection**:
    - System ingests temperature data: 87°C (threshold: 85°C)
-   - Correlates with maintenance ticket from 2 days ago
+   - Links maintenance tickets for the same machine
    - Creates incident: `temp_spike`
    - Logs decision with Merkle root
 
@@ -228,7 +228,7 @@ Operator Notes─┘                 │                          │
 
 3. **Operator Response**:
    - Operator clicks incident card
-   - Reads suspected cause: "Temperature exceeds threshold, recent maintenance ticket indicates cooling system issue"
+   - Reads the suspected cause text from the `temp_spike` rule
    - Uses copilot "Explain" mode to understand
    - Adds note: "Dispatching mechanic to inspect cooling system"
    - Clicks "Assign Maintenance"
@@ -292,17 +292,16 @@ Edit `crates/vigil-core/src/db.rs` to customize health snapshot calculations.
 - Ensure write permissions in the working directory
 
 ### No copilot responses
-- Copilot runs rule-based logic, not LLM calls
+- The copilot fills fixed templates from incident data. It makes no LLM calls
 - Check `crates/vigil-core/src/copilot.rs` for implementation
 - Ensure incident detail loaded correctly
 
 ## Next Steps
 
 1. **Customize Incident Rules**: Add domain-specific detection logic
-2. **Deploy Multi-Node**: Use `vigil-p2p` for distributed deployment
-3. **Integrate Real Data**: Replace simulation with actual PLC/SCADA feeds
-4. **Add Authentication**: Implement operator identity management
-5. **Export Audit Trails**: Build CAR (Content Addressable Archive) export
+2. **Connect a second node**: Start two daemons with `--peer` (see the README). Nodes compare telemetry roots; they do not replicate data
+3. **Integrate real data**: Replace the simulated logs with your own feed. No PLC or historian connector ships with the repo
+4. **Require sign-in**: Set `VIGIL_REQUIRE_AUTH=true` and create operators with `create-user`
 
 ## Documentation
 

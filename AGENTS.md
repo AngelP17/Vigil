@@ -29,7 +29,7 @@ Ingest -> Detect -> Explain -> Recommend -> Act -> Replay
 
 Required:
 
-- Rust toolchain compatible with the workspace. The README says Rust 1.75+, while the Dockerfile currently uses Rust 1.86.
+- Rust 1.89 or newer (`rust-version` in each crate; the Dockerfile uses 1.89 and CI has an `msrv` job).
 - SQLite available locally.
 - Node.js and npm for `apps/web` and screenshot tooling.
 - `just` is optional, but the repo includes a `Justfile`.

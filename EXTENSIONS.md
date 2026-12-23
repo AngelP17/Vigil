@@ -35,7 +35,7 @@
 - Dark/light **theme** toggle (persisted in `localStorage`)
 - Sign in / sign out against `/api/auth/login`
 - **Chart.js** sensor trend line chart on **Sensor trends** (data from `/api/sensor/:id/history`; refreshes on WebSocket activity while the view is open)
-- **Mesh topology** view: JSON from **`GET /api/mesh/topology`** (illustrative snapshot; not live `vigil-p2p` sync)
+- **Mesh topology** view: JSON from **`GET /api/mesh/topology`** (live: peers that announced their telemetry root over HTTP; roots only, no data replication)
 
 ### Intentionally not in scope
 
@@ -46,5 +46,5 @@
 ### Roadmap / deeper extensions
 
 - Richer Merkle **D3** tree (current: list + proof strings + printable report + PDF summary)
-- Site-to-site **p2p** sync wired to real gossip (`vigil-p2p` / `iroh` experimentation; dashboard shows static topology JSON today)
+- Site-to-site data replication (`vigil-p2p` CRDTs and `vigil-sync` CAR export exist but are not wired into the live mesh, which exchanges roots only)
 - Multi-tenant **isolation policies** beyond optional `VIGIL_ENFORCE_TENANT_SCOPE` + `tenant_id` filtering

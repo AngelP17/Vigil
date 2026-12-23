@@ -6,12 +6,13 @@ Run everything marked proven with:
 
 ```bash
 cargo test --workspace
-make proof          # replay/copilot tests, then `vigil proof`
+make proof          # replay/copilot tests, then `vigil-cli proof`
 ```
 
 | Claim | Evidence | Status |
 |---|---|---|
 | Detects `temp_spike`, `vibration_anomaly` and `multi_machine_cascade` | `crates/vigil-core/src/rules.rs`; `crates/vigil-core/tests/test_rules.rs`; proof check `detection` | proven |
+| `multi_machine_cascade` needs three machines inside five minutes of telemetry time, not detection time | `crates/vigil-core/tests/test_rules.rs` (`cascade_needs_three_machines_inside_five_minutes_of_telemetry_time`, `failures_hours_apart_are_not_a_cascade`) | proven |
 | Ingests machine logs, maintenance tickets and operator notes | `crates/vigil-core/src/simulation.rs` (`seed_demo_environment`); proof check `detection` | proven |
 | Demo data includes nulls, duplicates, delayed and out-of-order readings, and conflicting notes | `crates/vigil-core/src/simulation.rs` lines with `Value::Null`, `duplicate_marker`, `delay_seconds`, "out of order", "may conflict" | inspected |
 | Invalid events are rejected and counted | `IncidentPipelineSummary.invalid_events`; proof check `detection` reports the count | proven |
