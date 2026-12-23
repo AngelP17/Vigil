@@ -97,24 +97,8 @@ The copilot response shape is structured and includes:
 
 Those are good patterns for engineering automation, not for plant operations.
 
-## 30-Day Rollout
+## Not built
 
-### Week 1
-
-- ship read-only copilot to local demo and internal reviewers
-- collect operator feedback on wording, trust, and missing evidence
-
-### Week 2
-
-- add prompt/evaluation fixtures for common incident scenarios
-- add explicit missing-evidence and uncertainty reporting
-
-### Week 3
-
-- add optional external model provider behind the same response schema
-- keep deterministic fallback enabled for offline/demo use
-
-### Week 4
-
-- add approval-gated action proposals only if read-first usage shows trust and value
-- instrument latency, usage, and operator adoption before expanding scope
+- An external model provider. The copilot fills fixed templates from the stored incident, replay and telemetry data, and reports itself as `embedded-read-only-v1`.
+- Approval-gated action proposals. The copilot cannot change anything.
+- Any evaluation of answer quality. The `confidence` value is a hand-written heuristic, not a measured probability.

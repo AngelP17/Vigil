@@ -1,7 +1,10 @@
 use crate::analytics::SensorStats;
 use crate::models::Incident;
 use crate::types::DataNode;
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap};
+
+/// Three or more machines must fail within this much telemetry time to count as a cascade.
+const CASCADE_WINDOW_NS: u64 = 5 * 60 * 1_000_000_000;
 
 fn machine_from_sensor(sensor_id: &str) -> String {
     sensor_id
@@ -10,21 +13,14 @@ fn machine_from_sensor(sensor_id: &str) -> String {
         .unwrap_or_else(|| sensor_id.to_string())
 }
 
-fn severity_rank(severity: &str) -> usize {
-    match severity {
-        "critical" => 3,
-        "high" => 2,
-        "medium" => 1,
-        _ => 0,
-    }
-}
-
 pub fn detect_incidents(events: &[DataNode]) -> Vec<Incident> {
     if events.is_empty() {
         return Vec::new();
     }
 
     let mut incidents = Vec::new();
+    // Telemetry time and machine for each incident. Both sensor rules only emit high or critical.
+    let mut severe_hits: Vec<(u64, String)> = Vec::new();
     let mut grouped: HashMap<String, Vec<DataNode>> = HashMap::new();
 
     for event in events {
@@ -57,6 +53,7 @@ pub fn detect_incidents(events: &[DataNode]) -> Vec<Incident> {
             } else {
                 "high"
             };
+            severe_hits.push((latest.timestamp_ns, machine_id.clone()));
             incidents.push(Incident::new(
                 Some(machine_id.clone()),
                 "temp_spike",
@@ -84,6 +81,7 @@ pub fn detect_incidents(events: &[DataNode]) -> Vec<Incident> {
                 } else {
                     "high"
                 };
+                severe_hits.push((latest.timestamp_ns, machine_id.clone()));
                 incidents.push(Incident::new(
                     Some(machine_id.clone()),
                     "vibration_anomaly",
@@ -99,40 +97,33 @@ pub fn detect_incidents(events: &[DataNode]) -> Vec<Incident> {
         }
     }
 
-    let mut cascade_buckets: BTreeMap<u64, HashSet<String>> = BTreeMap::new();
-    let critical_machines: Vec<_> = incidents
-        .iter()
-        .filter(|incident| severity_rank(incident.severity.as_deref().unwrap_or("low")) >= 2)
-        .filter_map(|incident| {
-            let machine_id = incident.machine_id.clone()?;
-            let opened_at = incident.opened_at.clone()?;
-            let seconds = chrono::DateTime::parse_from_rfc3339(&opened_at)
-                .ok()?
-                .timestamp() as u64;
-            Some((seconds / 300, machine_id))
-        })
-        .collect();
-
-    for (bucket, machine) in critical_machines {
-        cascade_buckets.entry(bucket).or_default().insert(machine);
-    }
-
-    for machines in cascade_buckets.values() {
-        if machines.len() >= 3 {
-            let mut names: Vec<_> = machines.iter().cloned().collect();
-            names.sort();
-            incidents.push(Incident::new(
-                Some(names.join(",")),
-                "multi_machine_cascade",
-                "critical",
-                "Multi-machine cascade detected",
-                format!(
-                    "Critical failures clustered across {} within a five-minute window, indicating shared infrastructure risk.",
-                    names.join(", ")
-                ),
-                "Investigate shared utilities immediately and reroute work away from impacted lines.",
-            ));
+    severe_hits.sort();
+    let mut start = 0;
+    while start < severe_hits.len() {
+        let window_end = severe_hits[start].0.saturating_add(CASCADE_WINDOW_NS);
+        let end = severe_hits.partition_point(|(ts, _)| *ts <= window_end);
+        let names: BTreeSet<&str> = severe_hits[start..end]
+            .iter()
+            .map(|(_, machine)| machine.as_str())
+            .collect();
+        if names.len() < 3 {
+            start += 1;
+            continue;
         }
+
+        let names: Vec<&str> = names.into_iter().collect();
+        incidents.push(Incident::new(
+            Some(names.join(",")),
+            "multi_machine_cascade",
+            "critical",
+            "Multi-machine cascade detected",
+            format!(
+                "High or critical failures clustered across {} within a five-minute window, indicating shared infrastructure risk.",
+                names.join(", ")
+            ),
+            "Investigate shared utilities immediately and reroute work away from impacted lines.",
+        ));
+        start = end;
     }
 
     incidents

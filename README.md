@@ -44,7 +44,7 @@ CI runs the proof on every push and pull request and uploads `proof.json` as a b
 
 `Ingest -> Detect -> Explain -> Recommend -> Act -> Replay`
 
-- **Three incident rules:** `temp_spike`, `vibration_anomaly` and `multi_machine_cascade` ([rules.rs](crates/vigil-core/src/rules.rs)).
+- **Three incident rules:** `temp_spike`, `vibration_anomaly` and `multi_machine_cascade` (three or more machines with a high or critical reading inside five minutes) ([rules.rs](crates/vigil-core/src/rules.rs)). Thresholds are fixed in code.
 - **Three messy sources:** machine logs, maintenance tickets and operator notes. Demo data deliberately includes nulls, duplicates, delayed and out-of-order readings, and notes that conflict with telemetry ([simulation.rs](crates/vigil-core/src/simulation.rs)).
 - **Five operator actions:** acknowledge, assign maintenance, reroute, override and resolve, each recorded with who and when ([actions.rs](crates/vigil-core/src/actions.rs)).
 - **Verifiable replay:** every replay recomputes each audit entry's Merkle root and reports edits ([details](#integrity-and-replay)).
@@ -121,7 +121,7 @@ Every replay recomputes the Merkle root of each stored audit entry (detection ti
 - `Merkle verification failed`: at least one entry was edited after it was written; its id is listed in `failed_entries`.
 - `No audit records to verify`: the incident has no audit entries, so nothing is claimed.
 
-`verified_entries` reports how many entries matched. This detects edits to the evidence or the answer text. It does not protect against someone who can rewrite both the contents and the stored root in the SQLite database, and it does not cover the Sled telemetry chain, which `vigil verify -s <sensor>` checks separately by walking parent hashes from the latest stored record.
+`verified_entries` reports how many entries matched. This detects edits to the evidence or the answer text. It does not protect against someone who can rewrite both the contents and the stored root in the SQLite database, and it does not cover the Sled telemetry chain, which `vigil-cli verify -s <sensor>` checks separately by walking parent hashes from the latest stored record.
 
 Copilot responses are also written into replay as read-only audit entries. For
 completeness relative to known-good evidence, use [independently retained
@@ -134,15 +134,15 @@ exact incident snapshots against a separately trusted checkpoint.
 Point each node at its peers:
 
 ```bash
-vigil --db-path ./plant-a daemon --port 8080 --peer http://10.0.0.6:8080
-vigil --db-path ./plant-b daemon --port 8080 --peer http://10.0.0.5:8080
+vigil-cli --db-path ./plant-a daemon --port 8080 --peer http://10.0.0.6:8080
+vigil-cli --db-path ./plant-b daemon --port 8080 --peer http://10.0.0.5:8080
 ```
 
 Every `--announce-interval-secs` (default 10) a node sends its node id and a Merkle root over every sensor's latest chain hash to each peer. `GET /api/mesh/topology` then lists peers, when they were last seen and their root, so an operator can tell which plants are online and whether two nodes hold identical telemetry. Set `VIGIL_MESH_TOKEN` on every node to reject announcements from anything else. The mesh shares roots, not data: it does not replicate telemetry between nodes.
 
 ## Read-first copilot
 
-The copilot is intentionally narrow:
+The copilot is intentionally narrow. It is not an LLM: it fills fixed templates from stored incident data, and its `confidence` is a hand-set heuristic. It:
 
 - summarizes the incident
 - explains why the incident fired
@@ -210,7 +210,7 @@ Measured on a 2 vCPU Intel Xeon @ 2.30GHz cloud VM, Linux, rustc 1.97.0. Single-
 
 ## Limitations
 
-- Demo data only. No real PLC or historian integration has been tested.
+- Demo data only. No real PLC or historian integration has been tested, and the detection thresholds have never been tuned or scored against labeled plant data.
 - Legacy replay can verify edits within surviving audit rows but cannot establish completeness. The optional incident checkpoint covers the captured audit and operator action rows if independently retained.
 - Without `--checkpoint`, telemetry verification only walks from the current stored head. It cannot detect lost history that is no longer reachable. An independent checkpoint can establish completeness of the captured sensor prefix.
 - The mesh exchanges roots only and does not replicate or reconcile telemetry. The CRDT and CAR export code in `vigil-p2p` and `vigil-sync` is not wired into live sync.
