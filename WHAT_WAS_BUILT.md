@@ -181,7 +181,6 @@ cargo run -p vigil-cli -- daemon --port 8080
 | `INTEGRATION_SUMMARY.md` | Detailed feature documentation |
 | `ARCHITECTURE_DIAGRAM.md` | Visual system architecture |
 | `README.md` | Project overview |
-| `VIGIL_IMPLEMENTATION_GUIDE.md` | Implementation reference |
 
 ---
 
