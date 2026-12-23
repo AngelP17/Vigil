@@ -254,7 +254,7 @@ function IncidentListView({ onSelect }: { onSelect: (id: string) => void }) {
           </div>
           <div className="flex flex-col gap-1">
             <label className="text-[10px] font-bold text-[var(--vigil-muted)]">Machine / Line</label>
-            <input value={filters.machine} onChange={e => setFilters({ ...filters, machine: e.target.value })} placeholder="ontario-line1" className="px-3 py-1.5 rounded-lg bg-white/[0.04] border border-[var(--vigil-border)] text-[var(--vigil-text)] text-xs focus:outline-none focus:border-[var(--vigil-accent)] w-36" />
+            <input value={filters.machine} onChange={e => setFilters({ ...filters, machine: e.target.value })} placeholder="north-line1" className="px-3 py-1.5 rounded-lg bg-white/[0.04] border border-[var(--vigil-border)] text-[var(--vigil-text)] text-xs focus:outline-none focus:border-[var(--vigil-accent)] w-36" />
           </div>
           <div className="flex flex-col gap-1">
             <label className="text-[10px] font-bold text-[var(--vigil-muted)]">Search Keyword</label>

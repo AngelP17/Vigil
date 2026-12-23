@@ -239,9 +239,9 @@ async fn list_sensors(State(state): State<Arc<AppState>>) -> impl IntoResponse {
 
     if sensors.is_empty() {
         sensors.extend([
-            "ontario-line1-temp".to_string(),
-            "georgia-line2-temp".to_string(),
-            "texas-line3-vibration".to_string(),
+            "north-line1-temp".to_string(),
+            "central-line2-temp".to_string(),
+            "south-line3-vibration".to_string(),
         ]);
     }
 

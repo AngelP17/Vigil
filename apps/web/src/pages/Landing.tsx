@@ -163,8 +163,8 @@ function Hero() {
 
             <div className="space-y-3">
               {[
-                { name: 'ontario-line1-temp', val: '86.4 C', status: 'critical', trend: [80, 82, 81, 84, 85, 87, 86, 88, 86] },
-                { name: 'ontario-line1-vibration', val: '2.14 Gs', status: 'normal', trend: [1.2, 1.4, 1.3, 1.1, 1.5, 1.3, 1.2, 1.4, 1.3] },
+                { name: 'north-line1-temp', val: '86.4 C', status: 'critical', trend: [80, 82, 81, 84, 85, 87, 86, 88, 86] },
+                { name: 'north-line1-vibration', val: '2.14 Gs', status: 'normal', trend: [1.2, 1.4, 1.3, 1.1, 1.5, 1.3, 1.2, 1.4, 1.3] },
                 { name: 'detroit-press-vibration', val: '5.18 Gs', status: 'warning', trend: [3.4, 3.8, 4.1, 4.3, 4.6, 5.0, 4.9, 5.2, 5.1] }
               ].map((s) => (
                 <div key={s.name} className="p-3 rounded-lg border border-white/[0.02] bg-white/[0.01] flex items-center justify-between gap-4">

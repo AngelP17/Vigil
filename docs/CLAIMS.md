@@ -1,6 +1,6 @@
 # Claims and evidence
 
-Every claim Vigil makes publicly (README, portfolio) is listed here with the code, test or command that backs it. Status is one of **proven** (an automated test or the proof command checks it), **inspected** (true by reading the code, no automated check yet) or **not claimed** (a known gap, stated so nobody assumes it).
+Every claim Vigil makes publicly (README, website) is listed here with the code, test or command that backs it. Status is one of **proven** (an automated test or the proof command checks it), **inspected** (true by reading the code, no automated check yet) or **not claimed** (a known gap, stated so nobody assumes it).
 
 Run everything marked proven with:
 

@@ -53,7 +53,7 @@ cargo test --workspace
 cargo run -p vigil-cli -- seed-demo
 cargo run -p vigil-cli -- detect
 cargo run -p vigil-cli -- daemon --port 8080
-cargo run -p vigil-cli -- verify -s ontario-line1-temp
+cargo run -p vigil-cli -- verify -s north-line1-temp
 ```
 
 Equivalent `just` recipes where available:
@@ -161,7 +161,7 @@ The current frontend is Vite + React + TypeScript + Tailwind v3, using Geist fon
 For marketing or redesign surfaces, apply the `design-taste-frontend` skill as an audit-first process:
 
 - Detect whether the task is preserve, overhaul, or greenfield before changing visuals.
-- Keep the product audience in mind: operational, security-conscious, industrial supervisors and technical reviewers.
+- Keep the product audience in mind: operational, security-conscious industrial supervisors and maintenance engineers.
 - Maintain a serious industrial/devtool language. Avoid generic AI-purple gradients, fake dashboards, decorative version labels, unnecessary scroll cues, and invented precision.
 - Use real product screenshots or generated assets for marketing visuals. Do not build fake screenshot panels from decorative divs unless they are actual live component previews.
 - Respect reduced motion for GSAP or other motion work, and clean up animation effects.

@@ -70,7 +70,7 @@ When preparing static assets for the Rust server, regenerate from source and cop
 
 For landing page or redesign tasks, use the `design-taste-frontend` skill. In this repo that means:
 
-- Design read: operational devtool for industrial supervisors and technical reviewers.
+- Design read: operational devtool for industrial supervisors and maintenance engineers.
 - Current direction: dark industrial interface, amber accent, Geist typography, compact operations density.
 - Preserve the serious product language. Avoid generic marketing filler, decorative version labels, fake precision, duplicate CTA intent, and visual effects that do not support comprehension.
 - Use real screenshots, generated images, or actual live component previews for product visuals.

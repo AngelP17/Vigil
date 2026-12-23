@@ -185,11 +185,11 @@ export interface CopilotRecord {
 const MOCK_INCIDENTS: Incident[] = [
   {
     id: 'inc-001',
-    title: 'Temperature Spike on Ontario Line 1',
-    description: 'Temperature sensor ontario-line1-temp exceeded rolling baseline by 18% over a 5-minute window. Correlated with maintenance ticket MT-2024-0892 (scheduled bearing inspection).',
+    title: 'Temperature Spike on North Line 1',
+    description: 'Temperature sensor north-line1-temp exceeded rolling baseline by 18% over a 5-minute window. Correlated with maintenance ticket MT-2024-0892 (scheduled bearing inspection).',
     severity: 'critical',
     status: 'open',
-    machine_id: 'ontario-line1',
+    machine_id: 'north-line1',
     incident_type: 'temp_spike',
     opened_at: new Date(Date.now() - 1000 * 60 * 12).toISOString(),
     tenant_id: 'default',
@@ -208,21 +208,21 @@ const MOCK_INCIDENTS: Incident[] = [
   {
     id: 'inc-003',
     title: 'Multi-Machine Cascade Risk',
-    description: 'Correlated temperature deviations across ontario-line1 and ontario-line2 within a 3-minute window. Cascade pattern detected with 78% confidence.',
+    description: 'Correlated temperature deviations across north-line1 and north-line2 within a 3-minute window. Cascade pattern detected with 78% confidence.',
     severity: 'medium',
     status: 'assigned',
-    machine_id: 'ontario-line1,ontario-line2',
+    machine_id: 'north-line1,north-line2',
     incident_type: 'multi_machine_cascade',
     opened_at: new Date(Date.now() - 1000 * 60 * 90).toISOString(),
     tenant_id: 'default',
   },
   {
     id: 'inc-004',
-    title: 'Temperature Spike - Georgia Line 2',
-    description: 'Sample data: temperature exceeded the rolling baseline on Georgia Line 2.',
+    title: 'Temperature Spike - Central Line 2',
+    description: 'Sample data: temperature exceeded the rolling baseline on Central Line 2.',
     severity: 'high',
     status: 'open',
-    machine_id: 'georgia-line2',
+    machine_id: 'central-line2',
     incident_type: 'temp_spike',
     opened_at: new Date(Date.now() - 1000 * 60 * 180).toISOString(),
     tenant_id: 'default',
@@ -310,9 +310,9 @@ export async function runCopilot(id: string, mode: string, question?: string) {
   } catch (error) {
     fallbackToSample(error, 'runCopilot');
     const responses: Record<string, string> = {
-      summary: 'This incident indicates a temperature excursion beyond the rolling baseline on Ontario Line 1. The deviation is 18% over 5 minutes, correlated with maintenance ticket MT-2024-0892. Confidence: 94%.',
+      summary: 'This incident indicates a temperature excursion beyond the rolling baseline on North Line 1. The deviation is 18% over 5 minutes, correlated with maintenance ticket MT-2024-0892. Confidence: 94%.',
       explain: 'The temp_spike rule fired because the rolling 5-minute average exceeded the baseline by >15%. Contributing factors: ambient temperature (+2C), reduced coolant flow (detected in auxiliary sensor), and bearing friction increase.',
-      handoff: 'SHIFT HANDOFF: Ontario Line 1 temp spike (inc-001). Maintenance ticket MT-2024-0892 is relevant. Team B assigned. Next action: inspect cooling subsystem. Estimated resolution: 45 minutes.',
+      handoff: 'SHIFT HANDOFF: North Line 1 temp spike (inc-001). Maintenance ticket MT-2024-0892 is relevant. Team B assigned. Next action: inspect cooling subsystem. Estimated resolution: 45 minutes.',
       qa: question || 'No question provided.',
     };
     return { mode, response: responses[mode] || responses.summary };
@@ -329,9 +329,9 @@ export async function listSensors() {
   } catch (error) {
     fallbackToSample(error, 'listSensors');
     return [
-      'ontario-line1-temp',
-      'ontario-line1-vibration',
-      'ontario-line2-temp',
+      'north-line1-temp',
+      'north-line1-vibration',
+      'north-line2-temp',
       'detroit-press-temp',
       'detroit-press-vibration',
     ];
