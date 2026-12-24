@@ -56,6 +56,7 @@ async fn untouched_replay_verifies_every_audit_entry() -> anyhow::Result<()> {
     );
     assert!(replay["verified_entries"].as_u64().unwrap_or_default() >= 1);
     assert_eq!(replay["failed_entries"].as_array().map(Vec::len), Some(0));
+    assert_proof_reaches_the_root(&replay);
     Ok(())
 }
 
@@ -176,6 +177,12 @@ async fn edits_outside_the_timeline_fail_replay_verification() -> anyhow::Result
     Ok(())
 }
 
+/// The hashes shown under a verified result have to lead to the root shown with them.
+fn assert_proof_reaches_the_root(replay: &serde_json::Value) {
+    let proof = replay["proof"].as_array().expect("proof");
+    assert_eq!(proof.last(), Some(&replay["merkle_root"]));
+}
+
 /// Entries written by earlier versions hashed the timeline alone.
 #[tokio::test]
 async fn entries_from_earlier_versions_still_verify() -> anyhow::Result<()> {
@@ -203,5 +210,6 @@ async fn entries_from_earlier_versions_still_verify() -> anyhow::Result<()> {
         replay["verification"],
         "Valid Merkle path - data untampered"
     );
+    assert_proof_reaches_the_root(&replay);
     Ok(())
 }
