@@ -184,16 +184,27 @@ pub async fn run(out_dir: &str) -> Result<bool> {
                 .context("chain too short")?;
             let mut edited = victim.clone();
             edited.value += 1.0;
-            store.get_db().insert(
-                format!("data:{}", victim.data_hash).as_bytes(),
-                bincode::serialize(&edited)?,
-            )?;
-            match merkle::verify_chain(&sensor, &store) {
-                Ok(_) => Err(anyhow!("edited record in {sensor} still verified")),
-                Err(error) => Ok(format!(
-                    "edited a record in {sensor}; verifier reported: {error}"
-                )),
+            // The same edit by someone who also recomputes the record's own hash.
+            let rehashed = DataNode::new(
+                &victim.sensor_id,
+                edited.value,
+                victim.timestamp_ns,
+                victim.parent_hash.clone(),
+            );
+            let mut detail = String::new();
+            for (edit, record) in [("edited", &edited), ("edited and re-hashed", &rehashed)] {
+                store.get_db().insert(
+                    format!("data:{}", victim.data_hash).as_bytes(),
+                    bincode::serialize(record)?,
+                )?;
+                match merkle::verify_chain(&sensor, &store) {
+                    Ok(_) => return Err(anyhow!("{edit} record in {sensor} still verified")),
+                    Err(error) => detail = error.to_string(),
+                }
             }
+            Ok(format!(
+                "edited a record in {sensor}, with and without a recomputed hash; verifier reported: {detail}"
+            ))
         },
     )
     .await;

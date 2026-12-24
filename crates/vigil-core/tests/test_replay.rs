@@ -1,6 +1,7 @@
 use tempfile::tempdir;
 use vigil_core::audit::get_replay;
 use vigil_core::incidents::list_incidents;
+use vigil_core::merkle::compute_merkle_root;
 use vigil_core::simulation::seed_demo_environment;
 use vigil_core::{init_sqlite_pool, run_incident_pipeline, ForgeStore};
 
@@ -157,5 +158,50 @@ async fn missing_root_fails_replay_verification() -> anyhow::Result<()> {
     let replay = get_replay(&pool, &incident_id).await?;
     assert_eq!(replay["verification"], "Merkle verification failed");
     assert_eq!(replay["verified_entries"], 0);
+    Ok(())
+}
+
+#[tokio::test]
+async fn edits_outside_the_timeline_fail_replay_verification() -> anyhow::Result<()> {
+    for edit in [
+        "UPDATE decision_audit_log SET reasoning_text = 'Nothing happened' WHERE incident_id = ?1",
+        "UPDATE decision_audit_log SET rule_id = 'another_rule' WHERE incident_id = ?1",
+        "UPDATE decision_audit_log SET inputs_snapshot_json = json_set(inputs_snapshot_json, '$.added', 1) WHERE incident_id = ?1",
+    ] {
+        let (_dir, pool, incident_id) = replay_fixture().await?;
+        sqlx::query(edit).bind(&incident_id).execute(&pool).await?;
+        let replay = get_replay(&pool, &incident_id).await?;
+        assert_eq!(replay["verification"], "Merkle verification failed", "{edit}");
+    }
+    Ok(())
+}
+
+/// Entries written by earlier versions hashed the timeline alone.
+#[tokio::test]
+async fn entries_from_earlier_versions_still_verify() -> anyhow::Result<()> {
+    let (_dir, pool, incident_id) = replay_fixture().await?;
+    let snapshot: String = sqlx::query_scalar(
+        "SELECT inputs_snapshot_json FROM decision_audit_log WHERE incident_id = ?1",
+    )
+    .bind(&incident_id)
+    .fetch_one(&pool)
+    .await?;
+    let snapshot: serde_json::Value = serde_json::from_str(&snapshot)?;
+    let leaves: Vec<String> = snapshot["timeline"]
+        .as_array()
+        .expect("timeline")
+        .iter()
+        .map(|item| compute_merkle_root(&[item.to_string()]))
+        .collect();
+    sqlx::query("UPDATE decision_audit_log SET merkle_root = ?1 WHERE incident_id = ?2")
+        .bind(compute_merkle_root(&leaves))
+        .bind(&incident_id)
+        .execute(&pool)
+        .await?;
+    let replay = get_replay(&pool, &incident_id).await?;
+    assert_eq!(
+        replay["verification"],
+        "Valid Merkle path - data untampered"
+    );
     Ok(())
 }

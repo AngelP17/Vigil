@@ -41,7 +41,7 @@ not a claim about event causality. This command requires at least one audit row.
 Equality is exact: an added legitimate action also requires a new checkpoint
 after review. The command does not validate external source truth, record
 completeness before capture, or unreferenced SQLite tables. Legacy replay
-remains available unchanged.
+keeps the same response format.
 
 ## Replication is not part of this proof
 

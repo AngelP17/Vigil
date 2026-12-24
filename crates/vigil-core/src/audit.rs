@@ -22,14 +22,41 @@ pub const VERIFIED: &str = "Valid Merkle path - data untampered";
 pub const VERIFICATION_FAILED: &str = "Merkle verification failed";
 pub const NOTHING_TO_VERIFY: &str = "No audit records to verify";
 
+/// Root of a detection entry: everything a replay shows for it.
+fn detection_root(snapshot_json: &str, rule_id: &str, reasoning: &str) -> String {
+    compute_merkle_root(&[
+        snapshot_json.to_string(),
+        rule_id.to_string(),
+        reasoning.to_string(),
+    ])
+}
+
 /// Recomputes the Merkle root an audit entry was stored with, using the same
 /// inputs `log_decision` and `log_copilot_response` hashed at write time.
 pub fn expected_root(audit: &DecisionAuditLog) -> Option<String> {
     let snapshot_json = audit.inputs_snapshot_json.as_deref()?;
+    let text = audit.reasoning_text.as_deref().unwrap_or_default();
     if audit.stage.as_deref() == Some("copilot") {
-        let answer = audit.reasoning_text.clone().unwrap_or_default();
-        return Some(compute_merkle_root(&[snapshot_json.to_string(), answer]));
+        return Some(compute_merkle_root(&[
+            snapshot_json.to_string(),
+            text.to_string(),
+        ]));
     }
+    Some(detection_root(
+        snapshot_json,
+        audit.rule_id.as_deref()?,
+        text,
+    ))
+}
+
+/// Earlier versions hashed only a detection's timeline. Their entries can still be
+/// checked that far. A newer entry never passes here, because its stored root was
+/// built from different leaves.
+fn timeline_only_root(audit: &DecisionAuditLog) -> Option<String> {
+    if audit.stage.as_deref() == Some("copilot") {
+        return None;
+    }
+    let snapshot_json = audit.inputs_snapshot_json.as_deref()?;
     let snapshot = serde_json::from_str::<Value>(snapshot_json).ok()?;
     let leaves = timeline_hashes(&snapshot);
     Some(if leaves.is_empty() {
@@ -40,10 +67,9 @@ pub fn expected_root(audit: &DecisionAuditLog) -> Option<String> {
 }
 
 fn audit_verifies(audit: &DecisionAuditLog) -> bool {
-    match (&audit.merkle_root, expected_root(audit)) {
-        (Some(stored), Some(expected)) => *stored == expected,
-        _ => false,
-    }
+    audit.merkle_root.is_some()
+        && (audit.merkle_root == expected_root(audit)
+            || audit.merkle_root == timeline_only_root(audit))
 }
 
 pub async fn log_decision(
@@ -54,12 +80,7 @@ pub async fn log_decision(
     reasoning: &str,
 ) -> sqlx::Result<()> {
     let snapshot_json = snapshot.to_string();
-    let leaves = timeline_hashes(&snapshot);
-    let merkle_root = if leaves.is_empty() {
-        compute_merkle_root(std::slice::from_ref(&snapshot_json))
-    } else {
-        compute_merkle_root(&leaves)
-    };
+    let merkle_root = detection_root(&snapshot_json, rule_id, reasoning);
 
     sqlx::query(
         "INSERT INTO decision_audit_log

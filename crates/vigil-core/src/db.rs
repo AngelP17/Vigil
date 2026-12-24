@@ -187,7 +187,7 @@ pub async fn load_health_snapshot(
 
     let valid_events = total_events.saturating_sub(invalid_events);
     let quality = if total_events == 0 {
-        "100% valid".to_string()
+        "no events yet".to_string()
     } else {
         format!(
             "{:.0}% valid",

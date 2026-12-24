@@ -404,39 +404,39 @@ fn incident_sensor_candidates(incident: &vigil_core::models::Incident) -> Vec<St
 async fn collect_incident_telemetry(
     state: &Arc<AppState>,
     incident: &vigil_core::models::Incident,
-) -> Vec<DataNode> {
+) -> Result<Vec<DataNode>, vigil_core::store::StorageError> {
     let sensors = incident_sensor_candidates(incident);
     if sensors.is_empty() {
-        return Vec::new();
+        return Ok(Vec::new());
     }
 
     let store = state.store.lock().await;
     let mut history = Vec::new();
 
     for sensor in sensors {
-        if let Ok(mut points) = store.get_history(&sensor, 6) {
-            history.append(&mut points);
-        }
+        history.append(&mut store.get_history(&sensor, 6)?);
     }
 
     history.sort_by_key(|node| std::cmp::Reverse(node.timestamp_ns));
     history.truncate(18);
-    history
+    Ok(history)
 }
 
 pub async fn get_analytics(
     State(state): State<Arc<AppState>>,
     Path(sensor_id): Path<String>,
-) -> Json<serde_json::Value> {
+) -> Result<Json<serde_json::Value>, (StatusCode, Json<serde_json::Value>)> {
     let store = state.store.lock().await;
-    let history = store.get_history(&sensor_id, 1000).unwrap_or_default();
+    let history = store
+        .get_history(&sensor_id, 1000)
+        .map_err(crate::telemetry_error)?;
     let stats = vigil_core::analytics::SensorStats::compute(&history);
 
-    Json(json!({
+    Ok(Json(json!({
         "sensor": sensor_id,
         "stats": stats,
         "trend": stats.trend(&history),
-    }))
+    })))
 }
 
 pub async fn trigger_simulation(
@@ -499,13 +499,14 @@ pub async fn trigger_simulation(
         for i in 0..count {
             let ts = now + i as u64 * 1_000_000;
             let value = sim.next();
-            if let Ok(hash) = store.put(&sensor_id, value, ts) {
-                generated.push(json!({
-                    "value": value,
-                    "hash": hash,
-                    "timestamp": ts,
-                }));
-            }
+            let hash = store
+                .put(&sensor_id, value, ts)
+                .map_err(crate::telemetry_error)?;
+            generated.push(json!({
+                "value": value,
+                "hash": hash,
+                "timestamp": ts,
+            }));
         }
     }
 
@@ -528,10 +529,14 @@ pub async fn trigger_simulation(
     })))
 }
 
+/// Vigil records no planned time, runtime or part counts, so this route can only
+/// show the calculation on fixed example inputs. It says so in the answer.
 pub async fn get_oee(Path(line_id): Path<String>) -> Json<serde_json::Value> {
     let metrics = vigil_core::analytics::OEEMetrics::calculate(450, 480, 450, 1.0, 445);
     Json(json!({
         "line": line_id,
+        "example": true,
+        "note": "Fixed example inputs, not measurements from this line",
         "metrics": metrics,
     }))
 }
@@ -932,7 +937,9 @@ pub async fn run_copilot(
     let health = vigil_core::db::load_health_snapshot(&state.db, mesh_nodes)
         .await
         .map_err(|_| map_status_error(StatusCode::INTERNAL_SERVER_ERROR))?;
-    let telemetry = collect_incident_telemetry(&state, &detail.incident).await;
+    let telemetry = collect_incident_telemetry(&state, &detail.incident)
+        .await
+        .map_err(crate::telemetry_error)?;
 
     let request = vigil_core::copilot::CopilotRequest {
         mode,
@@ -1319,14 +1326,10 @@ pub async fn get_dashboard_summary(
             mesh_nodes: h.mesh_nodes,
             data_quality: h.data_quality,
         })
-        .unwrap_or_else(|_| HealthResponse {
-            last_ingest: None,
-            events_last_hour: 0,
-            incidents_open: 0,
-            invalid_events: 0,
-            mesh_nodes,
-            data_quality: "100%".to_string(),
-        });
+        .map_err(|error| {
+            tracing::error!("Dashboard health query failed: {error:?}");
+            map_status_error(StatusCode::INTERNAL_SERVER_ERROR)
+        })?;
 
     let slack_url = state.slack_webhook.read().await.clone();
     let role_sees_all = if let Ok(Some(s)) = session_if_valid(&state, &headers).await {

@@ -198,7 +198,14 @@ pub fn spawn_mesh_announcer(
             ticker.tick().await;
             let root = {
                 let store = state.store.lock().await;
-                vigil_core::store_root(&store).unwrap_or_default()
+                vigil_core::store_root(&store)
+            };
+            let root = match root {
+                Ok(root) => root,
+                Err(error) => {
+                    tracing::error!("Mesh announcement skipped, telemetry unreadable: {error}");
+                    continue;
+                }
             };
             state.gossip.touch_local_activity().await;
             let message = vigil_p2p::GossipMessage::RootAnnouncement {
@@ -226,34 +233,33 @@ pub fn spawn_mesh_announcer(
     })
 }
 
-async fn list_sensors(State(state): State<Arc<AppState>>) -> impl IntoResponse {
-    let store = state.store.lock().await;
-    let mut seen = HashSet::new();
-    let mut sensors = Vec::new();
-
-    for (_, node) in store.iter_data().flatten() {
-        if seen.insert(node.sensor_id.clone()) {
-            sensors.push(node.sensor_id);
-        }
-    }
-
-    if sensors.is_empty() {
-        sensors.extend([
-            "north-line1-temp".to_string(),
-            "central-line2-temp".to_string(),
-            "south-line3-vibration".to_string(),
-        ]);
-    }
-
-    Json(sensors)
+/// Telemetry that cannot be read or fails its integrity check is an error,
+/// never an empty or partial answer.
+fn telemetry_error(error: impl std::fmt::Display) -> (StatusCode, Json<serde_json::Value>) {
+    tracing::error!("Telemetry request failed: {error}");
+    (
+        StatusCode::INTERNAL_SERVER_ERROR,
+        Json(json!({ "error": "telemetry_unreadable", "message": error.to_string() })),
+    )
 }
 
-async fn get_history(
-    State(state): State<Arc<AppState>>,
-    Path(id): Path<String>,
-) -> impl IntoResponse {
+async fn list_sensors(State(state): State<Arc<AppState>>) -> Response {
     let store = state.store.lock().await;
-    let history = store.get_history(&id, 1000).unwrap_or_default();
+    match store.sensor_heads() {
+        Ok(heads) => {
+            let sensors: Vec<String> = heads.into_iter().map(|(sensor, _)| sensor).collect();
+            Json(sensors).into_response()
+        }
+        Err(error) => telemetry_error(error).into_response(),
+    }
+}
+
+async fn get_history(State(state): State<Arc<AppState>>, Path(id): Path<String>) -> Response {
+    let store = state.store.lock().await;
+    let history = match store.get_history(&id, 1000) {
+        Ok(history) => history,
+        Err(error) => return telemetry_error(error).into_response(),
+    };
 
     let points: Vec<_> = history
         .into_iter()
@@ -273,6 +279,7 @@ async fn get_history(
         "datapoints": points,
         "count": points.len(),
     }))
+    .into_response()
 }
 
 async fn write_value(
@@ -284,7 +291,19 @@ async fn write_value(
     if let Err(code) = api::check_write_auth(&state, &headers).await {
         return code.into_response();
     }
-    let value: f64 = body.parse().unwrap_or(0.0);
+    let value = match body.trim().parse::<f64>() {
+        Ok(value) if value.is_finite() => value,
+        _ => {
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(json!({
+                    "status": "rejected",
+                    "error": "body must be a finite number",
+                })),
+            )
+                .into_response()
+        }
+    };
     let ts = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
@@ -329,15 +348,18 @@ async fn write_value(
     }
 }
 
-async fn get_status(State(state): State<Arc<AppState>>) -> impl IntoResponse {
+async fn get_status(State(state): State<Arc<AppState>>) -> Response {
     let (total_records, sensors_tracked) = {
         let store = state.store.lock().await;
         let mut total_records = 0;
         let mut sensors = HashSet::new();
 
-        for (_, node) in store.iter_data().flatten() {
+        for item in store.iter_data() {
+            match item {
+                Ok((_, node)) => sensors.insert(node.sensor_id),
+                Err(error) => return telemetry_error(error).into_response(),
+            };
             total_records += 1;
-            sensors.insert(node.sensor_id);
         }
         (total_records, sensors.len())
     };
@@ -357,6 +379,7 @@ async fn get_status(State(state): State<Arc<AppState>>) -> impl IntoResponse {
         },
         "mesh": mesh,
     }))
+    .into_response()
 }
 
 async fn get_topology(State(state): State<Arc<AppState>>) -> impl IntoResponse {
@@ -372,18 +395,27 @@ async fn export_sensor_meta(
         return code.into_response();
     }
     let store = state.store.lock().await;
-    let history = store.get_history(&id, 10000).unwrap_or_default();
-    let n = history.len();
+    let records = match vigil_core::merkle::verify_chain(&id, &store) {
+        Ok((records, _)) => records,
+        Err(vigil_core::merkle::ChainError::Empty(_)) => {
+            return (
+                StatusCode::NOT_FOUND,
+                Json(json!({ "error": "no chain for sensor", "sensor": id })),
+            )
+                .into_response()
+        }
+        Err(error) => return telemetry_error(error).into_response(),
+    };
     let car_path = format!("/api/export/{}/car", urlencoding::encode(&id));
 
     (
         StatusCode::OK,
         Json(json!({
             "sensor": id,
-            "records": n,
+            "records": records,
             "format": "CAR (Content Addressable Archive)",
             "integrity": "SHA3-256 verified",
-            "download_ready": n > 0,
+            "download_ready": true,
             "download_car": car_path,
         })),
     )
