@@ -125,13 +125,13 @@ Valid Merkle path - data untampered
 
 Use ASCII hyphen-minus (`U+002D`) between `path` and `data`, not an en dash or em dash.
 
-Every replay recomputes the Merkle root of each stored audit entry (detection timelines and copilot answers) from its stored contents and compares it with the root recorded when the entry was written. The `verification` field is one of:
+Every replay recomputes the Merkle root of each stored audit entry (detections and copilot answers) from its stored contents and compares it with the root recorded when the entry was written. The `verification` field is one of:
 
 - `Valid Merkle path - data untampered`: every audit entry for the incident matches its stored root.
 - `Merkle verification failed`: at least one entry was edited after it was written; its id is listed in `failed_entries`.
 - `No audit records to verify`: the incident has no audit entries, so nothing is claimed.
 
-`verified_entries` reports how many entries matched. This detects edits to the evidence or the answer text. It does not protect against someone who can rewrite both the contents and the stored root in the SQLite database, and it does not cover the Sled telemetry chain, which `vigil-cli verify -s <sensor>` checks separately by walking parent hashes from the latest stored record.
+`verified_entries` reports how many entries matched. This detects edits to the evidence, the rule, the reasoning or the answer text. Detections recorded by versions before this check hashed only their timeline, so for those an edit to the rule or reasoning text goes unseen. It does not protect against someone who can rewrite both the contents and the stored root in the SQLite database, and it does not cover the Sled telemetry chain, which `vigil-cli verify -s <sensor>` checks separately by walking parent hashes from the latest stored record.
 
 Copilot responses are also written into replay as read-only audit entries. For
 completeness relative to known-good evidence, use [independently retained

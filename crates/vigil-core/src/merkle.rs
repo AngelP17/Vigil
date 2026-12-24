@@ -10,6 +10,8 @@ pub enum ChainError {
     BrokenLink(String, String),
     #[error("Invalid hash: {0}")]
     InvalidHash(String),
+    #[error("Record {0} belongs to another sensor")]
+    WrongSensor(String),
     #[error("Empty chain for {0}")]
     Empty(String),
 }
@@ -25,6 +27,9 @@ pub fn verify_chain(sensor_id: &str, store: &ForgeStore) -> Result<(usize, Strin
     loop {
         if !current.verify_integrity() {
             return Err(ChainError::InvalidHash(current.data_hash.clone()));
+        }
+        if current.sensor_id != sensor_id {
+            return Err(ChainError::WrongSensor(current.data_hash.clone()));
         }
         count += 1;
 

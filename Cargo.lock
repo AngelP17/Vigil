@@ -6425,6 +6425,7 @@ dependencies = [
 name = "vigil-sync"
 version = "0.1.0"
 dependencies = [
+ "anyhow",
  "bincode",
  "byteorder",
  "serde",

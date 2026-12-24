@@ -238,8 +238,8 @@ pub async fn run_incident_pipeline(
 
     let events: Vec<DataNode> = store
         .iter_data()
-        .filter_map(|item| item.ok().map(|(_, node)| node))
-        .collect();
+        .map(|item| item.map(|(_, node)| node))
+        .collect::<Result<_, _>>()?;
 
     let incidents = detect_incidents(&events);
     let invalid_events: i64 =

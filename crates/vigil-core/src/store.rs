@@ -14,6 +14,17 @@ pub enum StorageError {
     Corruption(String),
 }
 
+/// A record only counts as stored evidence when its content hashes to the key it
+/// is filed under. Checking the record against its own hash field is not enough:
+/// whoever edits the value can recompute that field too.
+fn check_key(hash: &str, node: &DataNode) -> Result<(), StorageError> {
+    if node.data_hash == hash && node.verify_integrity() {
+        Ok(())
+    } else {
+        Err(StorageError::Corruption(hash.to_string()))
+    }
+}
+
 pub struct ForgeStore {
     db: Db,
 }
@@ -46,9 +57,7 @@ impl ForgeStore {
     }
 
     pub fn insert_raw(&self, hash: &str, node: &DataNode) -> Result<(), StorageError> {
-        if !node.verify_integrity() {
-            return Err(StorageError::Corruption(hash.to_string()));
-        }
+        check_key(hash, node)?;
         let bytes = bincode::serialize(node)?;
         self.db.insert(format!("data:{hash}").as_bytes(), bytes)?;
         Ok(())
@@ -59,9 +68,7 @@ impl ForgeStore {
         match self.db.get(key)? {
             Some(ivec) => {
                 let node: DataNode = bincode::deserialize(&ivec)?;
-                if !node.verify_integrity() {
-                    return Err(StorageError::Corruption(hash.to_string()));
-                }
+                check_key(hash, &node)?;
                 Ok(Some(node))
             }
             None => Ok(None),
@@ -88,7 +95,7 @@ impl ForgeStore {
         sensor_id: &str,
         limit: usize,
     ) -> Result<Vec<DataNode>, StorageError> {
-        let mut results = Vec::with_capacity(limit);
+        let mut results = Vec::new();
         let mut current = self.get_latest_hash(sensor_id)?;
 
         while let Some(hash) = current {
@@ -100,7 +107,7 @@ impl ForgeStore {
                     current = node.parent_hash.clone();
                     results.push(node);
                 }
-                None => break,
+                None => return Err(StorageError::Corruption(hash)),
             }
         }
         Ok(results)
@@ -111,6 +118,7 @@ impl ForgeStore {
             let (k, v) = item?;
             let hash = String::from_utf8_lossy(&k[5..]).to_string();
             let node: DataNode = bincode::deserialize(&v)?;
+            check_key(&hash, &node)?;
             Ok((hash, node))
         })
     }

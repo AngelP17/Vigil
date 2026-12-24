@@ -20,6 +20,7 @@ cd apps/web
 npm ci
 npm run dev        # Vite dev server, proxies to the daemon
 npm run lint
+npm test
 npm run build      # then copy apps/web/dist/* into crates/vigil-web/static/ if you change the UI
 ```
 
@@ -40,7 +41,7 @@ cargo test --workspace
 cargo run -p vigil-cli -- proof
 ```
 
-and, if you touched `apps/web`, `npm run lint && npm run build`.
+and, if you touched `apps/web`, `npm run lint && npm test && npm run build`.
 
 ## Ground rules
 

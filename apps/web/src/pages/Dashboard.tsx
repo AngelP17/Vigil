@@ -20,6 +20,7 @@ import {
 } from 'lucide-react'
 import { Chart, registerables } from 'chart.js'
 import * as api from '../lib/api'
+import { replayVerdict } from '../lib/replay'
 import { useTheme } from '../hooks/useTheme'
 import {
   SeverityBadge,
@@ -156,6 +157,7 @@ function IncidentListView({ onSelect }: { onSelect: (id: string) => void }) {
   const [summary, setSummary] = useState<api.DashboardSummary | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(false)
+  const [exportError, setExportError] = useState('')
   const [filters, setFilters] = useState({ severity: '', machine: '', q: '', from: '', to: '' })
   const [, startTransition] = useTransition()
 
@@ -193,9 +195,18 @@ function IncidentListView({ onSelect }: { onSelect: (id: string) => void }) {
       const data = await api.listIncidents(Object.keys(f).length ? f : undefined)
       setIncidents(data)
     } catch {
-      // Keep existing list on failure
+      setError(true)
     }
     setLoading(false)
+  }
+
+  async function exportCsv() {
+    setExportError('')
+    try {
+      await api.exportCsv(Object.keys(filters).length ? filters : undefined)
+    } catch (e) {
+      setExportError(e instanceof Error ? e.message : 'Export failed.')
+    }
   }
 
   function clearFilters() {
@@ -221,11 +232,11 @@ function IncidentListView({ onSelect }: { onSelect: (id: string) => void }) {
     )
   }
 
-  const eventsLastHour = summary?.health.events_last_hour ?? 0
+  const eventsLastHour = summary?.health.events_last_hour ?? 'N/A'
   const incidentsOpen = incidents.filter(i => i.status === 'open').length
-  const dataQuality = summary?.health.data_quality ?? '97%'
-  const meshNodes = summary?.health.mesh_nodes ?? 0
-  const invalidEvents = summary?.health.invalid_events ?? 0
+  const dataQuality = summary?.health.data_quality ?? 'N/A'
+  const meshNodes = summary?.health.mesh_nodes ?? 'N/A'
+  const invalidEvents = summary?.health.invalid_events ?? 'N/A'
 
   return (
     <div>
@@ -271,11 +282,12 @@ function IncidentListView({ onSelect }: { onSelect: (id: string) => void }) {
           <div className="flex items-end gap-1.5 pt-4">
             <ActionButton onClick={applyFilters} variant="primary" className="py-1.5">Apply</ActionButton>
             <ActionButton onClick={clearFilters} className="py-1.5">Clear</ActionButton>
-            <ActionButton onClick={() => api.exportCsv(Object.keys(filters).length ? filters : undefined)} className="py-1.5">
+            <ActionButton onClick={exportCsv} className="py-1.5">
               <Download size={11} /> CSV
             </ActionButton>
           </div>
         </div>
+        {exportError && <p role="alert" className="mt-3 text-xs text-red-400">{exportError}</p>}
       </div>
 
       {/* Incident Queue List */}
@@ -327,6 +339,7 @@ function IncidentDetailView({ id, onBack }: { id: string; onBack: () => void }) 
   const [actionNote, setActionNote] = useState('')
   const [actionLoading, setActionLoading] = useState(false)
   const [actionError, setActionError] = useState('')
+  const [exportError, setExportError] = useState('')
   const [, startTransition] = useTransition()
 
   const load = useCallback(async (signal?: AbortSignal) => {
@@ -357,10 +370,19 @@ function IncidentDetailView({ id, onBack }: { id: string; onBack: () => void }) 
     try {
       const res = await api.runCopilot(id, copilotMode)
       setCopilotResponse(res.answer || res.response || '')
-    } catch {
-      setCopilotResponse('Copilot reasoning engine failed. Verify session auth state.')
+    } catch (e) {
+      setCopilotResponse(`Copilot failed. ${e instanceof Error ? e.message : ''}`)
     }
     setCopilotLoading(false)
+  }
+
+  async function runExport(exporter: (id: string) => Promise<void>) {
+    setExportError('')
+    try {
+      await exporter(id)
+    } catch (e) {
+      setExportError(e instanceof Error ? e.message : 'Export failed.')
+    }
   }
 
   async function takeAction(actionType: string) {
@@ -401,6 +423,8 @@ function IncidentDetailView({ id, onBack }: { id: string; onBack: () => void }) 
   }
 
   const inc = detail.incident
+  const verdict = replay && replayVerdict(replay)
+  const verdictColor = verdict?.verified ? 'var(--vigil-green)' : 'var(--vigil-red)'
 
   return (
     <div>
@@ -552,12 +576,12 @@ function IncidentDetailView({ id, onBack }: { id: string; onBack: () => void }) 
           </Panel>
 
           {/* Cryptographic Replay Proof Box */}
-          {replay && (
-            <div className="p-5 rounded-xl border border-[var(--vigil-green)]/20 bg-gradient-to-br from-emerald-500/[0.02] to-transparent">
-              <h3 className="text-xs font-bold text-[var(--vigil-text)] mb-4 flex items-center gap-2"><ShieldCheck size={14} className="text-[var(--vigil-green)]" /> Cryptographic Replay</h3>
+          {replay && verdict && (
+            <div className="p-5 rounded-xl border" style={{ borderColor: verdictColor }}>
+              <h3 className="text-xs font-bold text-[var(--vigil-text)] mb-4 flex items-center gap-2"><ShieldCheck size={14} style={{ color: verdictColor }} /> Cryptographic Replay</h3>
               <div className="space-y-2 mb-4">
-                <div className="font-mono text-[9px] text-[var(--vigil-green)] break-all p-2 bg-black/40 border border-[var(--vigil-green)]/15 rounded">
-                  root: {String(replay.merkle_root || '').slice(0, 32)}...
+                <div className="font-mono text-[9px] text-[var(--vigil-muted)] break-all p-2 bg-black/40 border border-[var(--vigil-border)] rounded">
+                  root: {replay.merkle_root ? `${String(replay.merkle_root).slice(0, 32)}...` : 'none'}
                 </div>
                 {(Array.isArray(replay.proof) ? replay.proof : []).map((p: string, i: number) => (
                   <div key={i} className="font-mono text-[9px] text-[var(--vigil-accent)] break-all p-2 bg-black/40 border border-[var(--vigil-accent)]/15 rounded">
@@ -565,17 +589,23 @@ function IncidentDetailView({ id, onBack }: { id: string; onBack: () => void }) 
                   </div>
                 ))}
               </div>
-              <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--vigil-green)]/10 border border-[var(--vigil-green)]/20 text-[var(--vigil-green)] text-[10px] font-bold font-mono mb-4">
-                <CheckCircle2 size={11} />
-                {String(replay.verification || 'Valid Merkle path - data untampered')}
+              <div
+                role="status"
+                data-verified={verdict.verified}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-[10px] font-bold font-mono mb-4"
+                style={{ borderColor: verdictColor, color: verdictColor }}
+              >
+                {verdict.verified ? <CheckCircle2 size={11} /> : <AlertTriangle size={11} />}
+                {verdict.text}
               </div>
               <div className="flex flex-col gap-1.5">
-                <ActionButton onClick={() => api.exportIncidentJson(id)}>
+                <ActionButton onClick={() => runExport(api.exportIncidentJson)}>
                   <Download size={11} /> Export JSON Bundle
                 </ActionButton>
-                <ActionButton onClick={() => api.exportIncidentPdf(id)}>
+                <ActionButton onClick={() => runExport(api.exportIncidentPdf)}>
                   <Download size={11} /> Export PDF Report
                 </ActionButton>
+                {exportError && <p role="alert" className="text-xs text-red-400">{exportError}</p>}
               </div>
             </div>
           )}
@@ -645,7 +675,7 @@ function HealthView() {
       const h = await api.getHealth()
       const s = await api.getStatus()
       const res = await fetch('/api/copilot/status')
-      const c = res.ok ? await res.json() : { mode: 'local', provider: 'builtin' }
+      const c = res.ok ? await res.json() : {}
       const sl = await api.getSlackStatus()
       
       startTransition(() => {

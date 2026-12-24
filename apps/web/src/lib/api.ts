@@ -4,6 +4,8 @@
  * When the backend is unreachable, read calls return labeled sample data and
  * announce it through the `vigil:sample-data` event so the UI can say so.
  * HTTP errors are never masked, and write calls never pretend to succeed.
+ * Replay, copilot and exports have no sample data: a verdict, an analysis or a
+ * file that leaves this page must come from the backend.
  */
 
 const API_BASE = '';
@@ -33,8 +35,8 @@ function fallbackToSample(error: unknown, source: string): void {
   window.dispatchEvent(new CustomEvent('vigil:sample-data', { detail: getSampleSources() }));
 }
 
-function toUserFacingError(error: unknown): Error {
-  if (error instanceof BackendUnreachableError) return new Error('Backend unreachable. Nothing was saved.');
+function toUserFacingError(error: unknown, outcome = 'Nothing was saved.'): Error {
+  if (error instanceof BackendUnreachableError) return new Error(`Backend unreachable. ${outcome}`);
   return error instanceof Error ? error : new Error(String(error));
 }
 
@@ -279,21 +281,7 @@ export async function getReplay(id: string) {
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return await res.json();
   } catch (error) {
-    fallbackToSample(error, 'getReplay');
-    return {
-      incident_id: id,
-      merkle_root: '0x7a3f9c2e8b1d4f6a0e5c3b9d7f2a8e1c4b6d0f3a9e7c2b5d8f1a4e6c3b9d7f2a',
-      proof: [
-        '0x3b9d7f2a8e1c4b6d0f3a9e7c2b5d8f1a4e6c3b9d7f2a7a3f9c2e8b1d4f6a0e5c',
-        '0x8e1c4b6d0f3a9e7c2b5d8f1a4e6c3b9d7f2a7a3f9c2e8b1d4f6a0e5c3b9d7f2a',
-      ],
-      verification: 'Valid Merkle path - data untampered',
-      timeline: [
-        { ts: new Date(Date.now() - 1000 * 60 * 15).toISOString(), event: 'telemetry_ingest', hash: '0xabc123' },
-        { ts: new Date(Date.now() - 1000 * 60 * 14).toISOString(), event: 'rule_evaluation', hash: '0xdef456' },
-        { ts: new Date(Date.now() - 1000 * 60 * 12).toISOString(), event: 'incident_created', hash: '0xghi789' },
-      ],
-    };
+    throw toUserFacingError(error, 'Nothing was checked.');
   }
 }
 
@@ -308,14 +296,7 @@ export async function runCopilot(id: string, mode: string, question?: string) {
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return await res.json();
   } catch (error) {
-    fallbackToSample(error, 'runCopilot');
-    const responses: Record<string, string> = {
-      summary: 'This incident indicates a temperature excursion beyond the rolling baseline on North Line 1. The deviation is 18% over 5 minutes, correlated with maintenance ticket MT-2024-0892. Confidence: 94%.',
-      explain: 'The temp_spike rule fired because the rolling 5-minute average exceeded the baseline by >15%. Contributing factors: ambient temperature (+2C), reduced coolant flow (detected in auxiliary sensor), and bearing friction increase.',
-      handoff: 'SHIFT HANDOFF: North Line 1 temp spike (inc-001). Maintenance ticket MT-2024-0892 is relevant. Team B assigned. Next action: inspect cooling subsystem. Estimated resolution: 45 minutes.',
-      qa: question || 'No question provided.',
-    };
-    return { mode, response: responses[mode] || responses.summary };
+    throw toUserFacingError(error, 'No analysis was run.');
   }
 }
 
@@ -436,10 +417,7 @@ export async function exportCsv(filters?: Record<string, string>) {
     const blob = await res.blob();
     downloadBlob(blob, 'vigil-incidents.csv');
   } catch (error) {
-    fallbackToSample(error, 'exportCsv');
-    const csv = 'id,title,severity,status,machine_id,opened_at\n' +
-      MOCK_INCIDENTS.map(i => `${i.id},${i.title},${i.severity},${i.status},${i.machine_id || ''},${i.opened_at}`).join('\n');
-    downloadBlob(new Blob([csv], { type: 'text/csv' }), 'vigil-incidents.csv');
+    throw toUserFacingError(error, 'Nothing was exported.');
   }
 }
 
@@ -450,10 +428,7 @@ export async function exportIncidentJson(id: string) {
     const blob = await res.blob();
     downloadBlob(blob, `incident-${id}.json`);
   } catch (error) {
-    fallbackToSample(error, 'exportIncidentJson');
-    const detail = await getIncident(id);
-    const blob = new Blob([JSON.stringify(detail, null, 2)], { type: 'application/json' });
-    downloadBlob(blob, `incident-${id}.json`);
+    throw toUserFacingError(error, 'Nothing was exported.');
   }
 }
 
@@ -464,9 +439,7 @@ export async function exportIncidentPdf(id: string) {
     const blob = await res.blob();
     downloadBlob(blob, `incident-${id}.pdf`);
   } catch (error) {
-    fallbackToSample(error, 'exportIncidentPdf');
-    alert('PDF export requires backend PDF generation. Using JSON fallback.');
-    await exportIncidentJson(id);
+    throw toUserFacingError(error, 'Nothing was exported.');
   }
 }
 

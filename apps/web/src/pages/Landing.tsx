@@ -127,7 +127,7 @@ function Hero() {
             Industrial incidents parsed with cryptographic integrity.
           </h1>
           <p className="text-sm text-[var(--vigil-muted)] max-w-lg leading-relaxed mb-8">
-            Vigil aggregates sensor telemetry, correlates maintenance history, recommends deterministic overrides, and seals decision audits with tamper-proof Merkle proofs. Runs entirely on your infrastructure.
+            Vigil aggregates sensor telemetry, correlates maintenance history, recommends deterministic overrides, and checks recorded decisions against Merkle roots, so an edited record fails its replay. Runs entirely on your infrastructure.
           </p>
           <div className="flex flex-wrap gap-3">
             <Link
@@ -155,10 +155,9 @@ function Hero() {
           >
             <div className="flex items-center justify-between border-b border-[var(--vigil-border)] pb-3 mb-4">
               <div className="flex items-center gap-1.5">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                <span className="font-mono text-[10px] uppercase tracking-wider text-[var(--vigil-muted)]">vigil-node-01</span>
+                <span className="font-mono text-[10px] uppercase tracking-wider text-[var(--vigil-muted)]">Example readings</span>
               </div>
-              <span className="font-mono text-[9px] text-[var(--vigil-dim)]">Normal Operations</span>
+              <span className="font-mono text-[9px] text-[var(--vigil-dim)]">Illustration, not live data</span>
             </div>
 
             <div className="space-y-3">
@@ -201,12 +200,12 @@ function Hero() {
 
 /* ─── LIVE PULSE BAR ─── */
 function PulseBar() {
-  const [health, setHealth] = useState({ events_last_hour: 0, incidents_open: 0, data_quality: '-', mesh_nodes: 0, last_ingest: '-' })
+  const [health, setHealth] = useState<Record<string, string | number | null> | null>(null)
 
   useEffect(() => {
     let active = true
     async function load() {
-      const h = await api.getHealth()
+      const h = await api.getHealth().catch(() => null)
       if (!active) return
       setHealth(h)
     }
@@ -219,14 +218,13 @@ function PulseBar() {
     <section className="py-6 px-6 border-y border-[var(--vigil-border)] bg-[var(--vigil-card)]/40">
       <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-x-6 gap-y-3 font-mono text-[10px] text-[var(--vigil-muted)]">
         <div className="flex items-center gap-1.5 text-[var(--vigil-accent)] font-bold tracking-wider">
-          <span className="w-1.5 h-1.5 rounded-full bg-[var(--vigil-accent)] animate-pulse" />
-          SYSTEM LIVE PULSE
+          {health ? 'SYSTEM STATUS' : 'SYSTEM STATUS UNAVAILABLE'}
         </div>
         <div className="flex flex-wrap gap-x-6 gap-y-1">
-          <div>EVENTS PER HOUR: <span className="text-[var(--vigil-text)] font-bold">{health.events_last_hour}</span></div>
-          <div>DATA INTEGRITY QUALITY: <span className="text-[var(--vigil-text)] font-bold">{health.data_quality}</span></div>
-          <div>ACTIVE OPEN ALERTS: <span className="text-[var(--vigil-text)] font-bold">{health.incidents_open}</span></div>
-          <div>PEER MESH NODES: <span className="text-[var(--vigil-text)] font-bold">{health.mesh_nodes}</span></div>
+          <div>EVENTS PER HOUR: <span className="text-[var(--vigil-text)] font-bold">{health?.events_last_hour ?? '-'}</span></div>
+          <div>EVENT DATA QUALITY: <span className="text-[var(--vigil-text)] font-bold">{health?.data_quality ?? '-'}</span></div>
+          <div>ACTIVE OPEN ALERTS: <span className="text-[var(--vigil-text)] font-bold">{health?.incidents_open ?? '-'}</span></div>
+          <div>PEER MESH NODES: <span className="text-[var(--vigil-text)] font-bold">{health?.mesh_nodes ?? '-'}</span></div>
         </div>
       </div>
     </section>
@@ -266,13 +264,13 @@ function Features() {
     },
     {
       title: 'Actionable Cockpit Overrides',
-      desc: 'Shift operators submit decisions, maintenance tickets, and overrides into a unified tamper-proof journal.',
+      desc: 'Shift operators submit decisions, maintenance tickets, and overrides into a single journal.',
       icon: <Zap size={20} />,
       span: 'col-span-2 row-span-1'
     },
     {
       title: 'Cryptographic Ledger Verification',
-      desc: 'All operator state shifts are committed into a Merkle-DAG chain, ensuring audit lines remain sealed.',
+      desc: 'Detection evidence and copilot answers are hashed when recorded, and every replay checks those hashes again.',
       icon: <ShieldCheck size={20} />,
       span: 'col-span-1 row-span-2'
     },
@@ -355,7 +353,7 @@ function Workflow() {
     { title: 'Incident Correlation', desc: 'Evaluates windowed correlation rules to group telemetry spikes.' },
     { title: 'Reasoning Explanations', desc: 'Compiles rules evidence and telemetry sparklines cleanly.' },
     { title: 'Operator Journaling', desc: 'Logs actions, assignments, and structural overrides natively.' },
-    { title: 'Merkle Replication', desc: 'Seals historical audits with content-addressable Merkle hashes.' },
+    { title: 'Merkle Verification', desc: 'Re-checks recorded evidence against its Merkle root on every replay.' },
   ]
 
   return (
@@ -365,7 +363,7 @@ function Workflow() {
           <SectionHeader
             eyebrow="Decision Chain"
             title="Unified platform workflows."
-            description="Trace rule evaluations and human decisions in a single cryptographic lineage."
+            description="Trace rule evaluations and human decisions on a single timeline."
           />
         </div>
         <div className="lg:col-span-7 flex flex-col gap-4">
@@ -397,13 +395,13 @@ function Integrity() {
         <div>
           <SectionHeader
             eyebrow="Cryptographic Trust"
-            title="Auditing with sealed integrity."
-            description="Every shift override, copilot summary request, and rule execution is mapped to a cryptographic Merkle root. Technical reviews are conducted with fully verifiable event chains."
+            title="Edited evidence fails its replay."
+            description="Each detection and copilot answer is stored with a Merkle root, and each sensor's readings form a hash chain. Verification recomputes both."
           />
           <div className="space-y-4">
             {[
-              { icon: <ShieldCheck size={16} />, title: 'Immutable Node Baselines', desc: 'Secure local storage ensures logs cannot be modified retroactively.' },
-              { icon: <Activity size={16} />, title: 'Sealed Operator Journals', desc: 'Tracks exactly who, when, and why an operational override occurred.' }
+              { icon: <ShieldCheck size={16} />, title: 'Tamper-Evident Telemetry', desc: 'Editing a stored reading breaks verification of that sensor\'s chain.' },
+              { icon: <Activity size={16} />, title: 'Operator Journals', desc: 'Records who took an action, when, and the note they left. An incident checkpoint shows later changes.' }
             ].map((item, i) => (
               <div key={i} className="flex gap-3">
                 <div className="w-8 h-8 rounded-lg flex items-center justify-center bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 flex-shrink-0 mt-0.5">
@@ -419,8 +417,8 @@ function Integrity() {
         </div>
 
         <div className="rounded-xl border border-emerald-500/20 p-6 bg-gradient-to-br from-emerald-500/[0.03] to-[#0b0f19] relative overflow-hidden">
-          <div className="font-mono text-[10px] text-emerald-400 font-bold mb-1">Merkle DAG Audit</div>
-          <div className="font-mono text-[9px] text-[var(--vigil-dim)] mb-4">Chain verification: active</div>
+          <div className="font-mono text-[10px] text-emerald-400 font-bold mb-1">Example replay</div>
+          <div className="font-mono text-[9px] text-[var(--vigil-dim)] mb-4">Illustration, not a check of your data</div>
           <div className="space-y-2">
             {[
               'root: 0x7a3f9c2e8b1d4f6a0e5c3b9d7f2a8e1c4b6d0f3a9e7c2b5d8f1a4e6c3b9d7f2a',
