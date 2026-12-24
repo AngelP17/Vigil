@@ -24,11 +24,35 @@ pub const NOTHING_TO_VERIFY: &str = "No audit records to verify";
 
 /// Root of a detection entry: everything a replay shows for it.
 fn detection_root(snapshot_json: &str, rule_id: &str, reasoning: &str) -> String {
-    compute_merkle_root(&[
+    compute_merkle_root(&detection_leaves(snapshot_json, rule_id, reasoning))
+}
+
+fn detection_leaves(snapshot_json: &str, rule_id: &str, reasoning: &str) -> Vec<String> {
+    vec![
         snapshot_json.to_string(),
         rule_id.to_string(),
         reasoning.to_string(),
-    ])
+    ]
+}
+
+/// The hashes that lead to a detection's stored root, ending with the root itself
+/// when the entry is intact. An entry from an earlier version gets its timeline's.
+fn detection_proof(audit: &DecisionAuditLog) -> Vec<String> {
+    let snapshot_json = audit.inputs_snapshot_json.as_deref().unwrap_or_default();
+    if audit.merkle_root.is_some() && audit.merkle_root == timeline_only_root(audit) {
+        let snapshot = serde_json::from_str::<Value>(snapshot_json).unwrap_or_default();
+        let leaves = timeline_hashes(&snapshot);
+        return build_merkle_proof(&if leaves.is_empty() {
+            vec![snapshot_json.to_string()]
+        } else {
+            leaves
+        });
+    }
+    build_merkle_proof(&detection_leaves(
+        snapshot_json,
+        audit.rule_id.as_deref().unwrap_or_default(),
+        audit.reasoning_text.as_deref().unwrap_or_default(),
+    ))
 }
 
 /// Recomputes the Merkle root an audit entry was stored with, using the same
@@ -153,6 +177,7 @@ pub async fn get_replay(pool: &SqlitePool, incident_id: &str) -> sqlx::Result<Va
     let mut rules_fired = Vec::new();
     let mut reasoning = Vec::new();
     let mut root = String::new();
+    let mut proof = Vec::new();
     let mut copilot_entries = Vec::new();
 
     for audit in &audits {
@@ -196,14 +221,10 @@ pub async fn get_replay(pool: &SqlitePool, incident_id: &str) -> sqlx::Result<Va
         }
         if let Some(merkle_root) = &audit.merkle_root {
             root = merkle_root.clone();
+            proof = detection_proof(audit);
         }
     }
 
-    let leaf_hashes: Vec<String> = timeline
-        .iter()
-        .map(|item| compute_merkle_root(&[item.to_string()]))
-        .collect();
-    let proof = build_merkle_proof(&leaf_hashes);
     let failed_entries: Vec<&str> = audits
         .iter()
         .filter(|audit| !audit_verifies(audit))
