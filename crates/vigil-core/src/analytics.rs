@@ -236,10 +236,23 @@ pub async fn run_incident_pipeline(
     .execute(pool)
     .await?;
 
-    let events: Vec<DataNode> = store
+    let events: Vec<DataNode> = match store
         .iter_data()
         .map(|item| item.map(|(_, node)| node))
-        .collect::<Result<_, _>>()?;
+        .collect()
+    {
+        Ok(events) => events,
+        Err(error) => {
+            sqlx::query(
+                "UPDATE pipeline_runs SET finished_at = ?2, status = 'failed' WHERE id = ?1",
+            )
+            .bind(&run_id)
+            .bind(Utc::now().to_rfc3339())
+            .execute(pool)
+            .await?;
+            return Err(error.into());
+        }
+    };
 
     let incidents = detect_incidents(&events);
     let invalid_events: i64 =
