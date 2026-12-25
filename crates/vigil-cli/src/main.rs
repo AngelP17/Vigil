@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 use tokio::sync::Mutex;
-use tracing::info;
+use tracing::{error, info};
 use vigil_core::checkpoint::{IncidentCheckpoint, TelemetryCheckpoint};
 use vigil_core::merkle;
 use vigil_core::store::ForgeStore;
@@ -195,12 +195,16 @@ async fn run_cli(cli: Cli) -> Result<()> {
             {
                 let store_guard = store.lock().await;
                 vigil_core::simulation::seed_demo_environment(&db, &store_guard, "./data").await?;
-                let summary = run_incident_pipeline(&db, &store_guard).await?;
-                info!(
-                    "Incident pipeline initialized: {} incidents from {} events",
-                    summary.created_incident_ids.len(),
-                    summary.events_processed
-                );
+                match run_incident_pipeline(&db, &store_guard).await {
+                    Ok(summary) => info!(
+                        "Incident pipeline initialized: {} incidents from {} events",
+                        summary.created_incident_ids.len(),
+                        summary.events_processed
+                    ),
+                    // Exiting here would also hide the incidents, the audit trail and the
+                    // error itself. Every telemetry route reports the damage.
+                    Err(error) => error!("No detection ran at startup: {error:#}"),
+                }
             }
             let (tx, _rx) = tokio::sync::broadcast::channel(256);
             let require_auth = std::env::var("VIGIL_REQUIRE_AUTH")

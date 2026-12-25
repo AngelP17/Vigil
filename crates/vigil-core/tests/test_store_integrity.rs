@@ -61,5 +61,9 @@ async fn detection_refuses_edited_telemetry() -> anyhow::Result<()> {
     edited.value = 400.0;
     overwrite(&store, &key, &edited)?;
     assert!(run_incident_pipeline(&pool, &store).await.is_err());
+    let status: String = sqlx::query_scalar("SELECT status FROM pipeline_runs")
+        .fetch_one(&pool)
+        .await?;
+    assert_eq!(status, "failed");
     Ok(())
 }
